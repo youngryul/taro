@@ -128,6 +128,87 @@
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
+.login-modal__divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #A8C4B3;
+}
+
+.login-modal__divider::before,
+.login-modal__divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(123, 166, 138, 0.3);
+}
+
+.login-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.login-modal__input {
+  padding: 13px 16px;
+  border: 1px solid rgba(123, 166, 138, 0.35);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 15px;
+  color: #3F6B57;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.login-modal__input:focus {
+  border-color: #7BA68A;
+  box-shadow: 0 0 0 3px rgba(123, 166, 138, 0.18);
+}
+
+.login-modal__button--email {
+  background: #7BA68A;
+}
+
+.login-modal__button--email:hover:not(:disabled) {
+  background: #558972;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(85, 137, 114, 0.35);
+}
+
+.login-modal__button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.login-modal__error,
+.login-modal__info {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.login-modal__error {
+  color: #C0645A;
+}
+
+.login-modal__info {
+  color: #558972;
+}
+
+.login-modal__switch {
+  background: none;
+  border: none;
+  font-size: 13px;
+  color: #7BA68A;
+  cursor: pointer;
+  margin-bottom: 20px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .login-modal__icon {
   font-size: 20px;
 }

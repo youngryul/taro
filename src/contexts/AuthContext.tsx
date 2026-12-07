@@ -13,6 +13,10 @@ interface AuthContextType {
   loading: boolean;
   signInWithKakao: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  /** 이메일·비밀번호 로그인 (같은 Supabase 프로젝트를 쓰는 포실이 등과 계정 공용) */
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  /** 이메일 회원가입. 메일 인증이 필요하면 needsConfirmation: true */
+  signUpWithEmail: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
   isAuthenticated: boolean;
 }
@@ -54,6 +58,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const signingInAnonymously = useRef(false);
+  /** 이메일 로그인 직전의 익명 계정 ID — 로그인 직후 기록 이전에 사용 */
+  const pendingGuestId = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,7 +88,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       const anonymous = !!next.user.is_anonymous;
       if (!anonymous) {
-        const guestId = takeGuestParam();
+        const guestId = takeGuestParam() ?? pendingGuestId.current;
+        pendingGuestId.current = null;
         if (guestId && guestId !== next.user.id) await claimGuestData(guestId);
       }
       if (cancelled) return;
@@ -148,6 +155,34 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
+  /** 지금 익명 세션이면 그 ID 를 기억 → 로그인 완료(apply) 시 기록을 새 계정으로 옮김 */
+  const rememberGuest = () => {
+    const current = session?.user;
+    pendingGuestId.current = current?.is_anonymous ? current.id : null;
+  };
+
+  const signInWithEmail = async (email: string, password: string) => {
+    rememberGuest();
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) {
+      pendingGuestId.current = null;
+      throw error;
+    }
+  };
+
+  const signUpWithEmail = async (email: string, password: string) => {
+    rememberGuest();
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      // 메일 인증 링크에도 guest 파라미터를 실어, 인증 후 돌아왔을 때 기록을 옮김
+      options: { emailRedirectTo: redirectTo() },
+    });
+    if (error || !data.session) pendingGuestId.current = null;
+    if (error) throw error;
+    return { needsConfirmation: !data.session };
+  };
+
   const signOut = async () => {
     try {
       const { error } = await supabase.auth.signOut();
@@ -170,6 +205,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     loading,
     signInWithKakao,
     signInWithGoogle,
+    signInWithEmail,
+    signUpWithEmail,
     signOut,
     isAuthenticated: !!user,
   };
