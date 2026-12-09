@@ -3,14 +3,19 @@ import './DevMode.css';
 import { ReadingCards } from '../AskTarot/AskTarot';
 import { ALL_CARDS, CARD_BY_KEY, cardImageUrl } from '../../data/universalTarot';
 import { CATEGORIES, CATEGORY_BY_ID, CategoryId, SPREAD_BY_ID } from '../../data/knowledge';
-import { ENGINE_VERSION, generateReading, readingToText } from '../../services/readingEngine';
+import { comboTitle, ENGINE_VERSION, generateReading, readingToText } from '../../services/readingEngine';
 import {
-  deleteReading, devModeStore, exportAll, importAll, isAdminStore, loadReadings, overridesStore,
-  Reading, readingsStore, replaceReadingResult, ReviewStatus, saveCardOverride, updateReview, useStore,
+  CardCombo, comboKey, docCombo, DOC_COMBOS, REDUCTION_SUGGESTIONS, resolveCombos, sortPair,
+} from '../../data/combinations';
+import {
+  combosStore, deleteReading, devModeStore, exportAll, importAll, isAdminStore, loadReadings, overridesStore,
+  Reading, readingsStore, removeCombo, replaceReadingResult, resetCombo, ReviewStatus, saveCardOverride,
+  saveCombo, updateReview, useStore,
 } from '../../services/storage';
 import { useAuth } from '../../contexts/AuthContext';
 
-type Tab = 'readings' | 'cards' | 'stats' | 'backup';
+type Tab = 'readings' | 'cards' | 'combos' | 'stats' | 'backup';
+type Pair = [string, string];
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
   new: '미검토',
@@ -30,6 +35,7 @@ const formatDate = (t: number) =>
 export const DevMode: React.FC = () => {
   const [tab, setTab] = useState<Tab>('readings');
   const [focusCard, setFocusCard] = useState<string>('m0');
+  const [focusCombo, setFocusCombo] = useState<Pair>(DOC_COMBOS[0].cards);
   const [loading, setLoading] = useState(true);
   const isAdmin = useStore(isAdminStore);
   const { uid } = useAuth();
@@ -46,6 +52,11 @@ export const DevMode: React.FC = () => {
     setTab('cards');
   };
 
+  const openCombo = (pair: Pair) => {
+    setFocusCombo(sortPair(pair[0], pair[1]));
+    setTab('combos');
+  };
+
   return (
     <section className="dev">
       <header className="dev__header">
@@ -54,6 +65,7 @@ export const DevMode: React.FC = () => {
           {([
             ['readings', '답변 모음'],
             ['cards', '카드 해석 보완'],
+            ['combos', '카드 조합'],
             ['stats', '통계'],
             ['backup', '백업'],
           ] as [Tab, string][]).map(([id, label]) => (
@@ -82,8 +94,9 @@ export const DevMode: React.FC = () => {
       {loading && <p className="dev__muted">서버에서 불러오는 중...</p>}
 
       <div className="dev__body">
-        {tab === 'readings' && <ReadingsTab onOpenCard={openCard} />}
+        {tab === 'readings' && <ReadingsTab onOpenCard={openCard} onOpenCombo={openCombo} />}
         {tab === 'cards' && <CardsTab cardKey={focusCard} onSelect={setFocusCard} />}
+        {tab === 'combos' && <CombosTab pair={focusCombo} onSelect={setFocusCombo} />}
         {tab === 'stats' && <StatsTab onOpenCard={openCard} />}
         {tab === 'backup' && <BackupTab />}
       </div>
@@ -93,7 +106,10 @@ export const DevMode: React.FC = () => {
 
 /* ───────────────────────── 답변 모음 ───────────────────────── */
 
-const ReadingsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard }) => {
+const ReadingsTab: React.FC<{
+  onOpenCard: (key: string) => void;
+  onOpenCombo: (pair: Pair) => void;
+}> = ({ onOpenCard, onOpenCombo }) => {
   const readings = useStore(readingsStore);
   const [category, setCategory] = useState<CategoryId | 'all'>('all');
   const [status, setStatus] = useState<ReviewStatus | 'all'>('all');
@@ -158,7 +174,7 @@ const ReadingsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCa
       </aside>
       <div className="dev__detail">
         {selected ? (
-          <ReadingDetail key={selected.id} reading={selected} onOpenCard={onOpenCard} />
+          <ReadingDetail key={selected.id} reading={selected} onOpenCard={onOpenCard} onOpenCombo={onOpenCombo} />
         ) : (
           <p className="dev__empty">왼쪽에서 답변을 선택하세요.</p>
         )}
@@ -167,8 +183,14 @@ const ReadingsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCa
   );
 };
 
-const ReadingDetail: React.FC<{ reading: Reading; onOpenCard: (key: string) => void }> = ({ reading, onOpenCard }) => {
+const ReadingDetail: React.FC<{
+  reading: Reading;
+  onOpenCard: (key: string) => void;
+  onOpenCombo: (pair: Pair) => void;
+}> = ({ reading, onOpenCard, onOpenCombo }) => {
   const overrides = useStore(overridesStore);
+  const comboOverrides = useStore(combosStore);
+  const combos = useMemo(() => resolveCombos(comboOverrides), [comboOverrides]);
   const [note, setNote] = useState(reading.review.note ?? '');
   const [improved, setImproved] = useState(reading.review.improvedAnswer ?? '');
   const [saved, setSaved] = useState(false);
@@ -176,8 +198,12 @@ const ReadingDetail: React.FC<{ reading: Reading; onOpenCard: (key: string) => v
 
   // 현재 카드 해석(보완 포함)으로 다시 만들면 어떻게 바뀌는지 미리보기
   const regenerated = useMemo(
-    () => generateReading({ ...reading, overrides }),
-    [reading, overrides]
+    () => generateReading({ ...reading, overrides, combos }),
+    [reading, overrides, combos]
+  );
+  // 이 답변에 나온 카드로 만들 수 있는 모든 두 장 조합
+  const pairs: Pair[] = reading.cards.flatMap((c, i) =>
+    reading.cards.slice(i + 1).map((d): Pair => [c.key, d.key])
   );
   const currentText = readingToText(reading.result);
   const regeneratedText = readingToText(regenerated);
@@ -295,6 +321,202 @@ const ReadingDetail: React.FC<{ reading: Reading; onOpenCard: (key: string) => v
             onOpenCard={onOpenCard}
           />
         ))}
+      </div>
+
+      {pairs.length > 0 && (
+        <div className="dev__review">
+          <h4>카드 조합 — 이 두 카드가 함께 나오면 다음부터 이 해석을 덧붙임 (모든 카테고리 공통)</h4>
+          {pairs.map((p) => (
+            <ComboEditor key={comboKey(p[0], p[1])} pair={p} onOpen={() => onOpenCombo(p)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ───────────────────────── 카드 조합 편집기 ───────────────────────── */
+
+const COMBO_SOURCE_LABEL: Record<CardCombo['source'], string> = {
+  doc: '문서 규칙',
+  edited: '문서 규칙 · 수정됨',
+  custom: '추가한 규칙',
+};
+
+/** 두 카드 조합 한 개의 해석을 추가/수정/끄기 */
+const ComboEditor: React.FC<{ pair: Pair; onOpen?: () => void }> = ({ pair, onOpen }) => {
+  const overrides = useStore(combosStore);
+  const id = comboKey(pair[0], pair[1]);
+  const docRule = docCombo(id);
+  const ov = overrides[id];
+  const active = useMemo(() => resolveCombos(overrides).find((c) => c.id === id), [overrides, id]);
+  const initial = active?.meaning ?? '';
+  const [text, setText] = useState(initial);
+  useEffect(() => setText(initial), [initial]);
+
+  const dirty = text.trim() !== initial;
+  const status = active
+    ? COMBO_SOURCE_LABEL[active.source]
+    : ov?.disabled ? '문서 규칙 · 꺼짐' : '규칙 없음';
+
+  return (
+    <div className="dev__override dev__combo">
+      <div className="dev__combo-cards">
+        {pair.map((k) => <img key={k} src={cardImageUrl(k)} alt={CARD_BY_KEY[k].nameKo} />)}
+      </div>
+      <div className="dev__override-body">
+        <div className="dev__row">
+          <strong>{comboTitle({ cards: pair })}</strong>
+          <span className={`dev__combo-status ${active ? 'dev__combo-status--on' : ''}`}>{status}</span>
+          <span className="dev__spacer" />
+          {onOpen && <button type="button" className="dev__ghost" onClick={onOpen}>조합 탭에서 열기</button>}
+        </div>
+        {docRule?.docNote && <p className="dev__muted">문서 메모: ‘{docRule.docNote}’</p>}
+        <textarea
+          rows={3}
+          value={text}
+          placeholder={docRule ? `문서 해석: ${docRule.meaning}` : '두 카드가 함께 나올 때의 해석을 적어 주세요.'}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="dev__row">
+          {docRule && ov && (
+            <button type="button" className="dev__ghost" onClick={() => resetCombo(pair[0], pair[1])}>
+              문서 해석으로 되돌리기
+            </button>
+          )}
+          {active && (
+            <button
+              type="button"
+              className="dev__ghost"
+              onClick={() =>
+                window.confirm(docRule ? '문서 규칙을 끌까요? (나중에 다시 저장하면 켜집니다)' : '이 조합 규칙을 삭제할까요?') &&
+                removeCombo(pair[0], pair[1])
+              }
+            >
+              {docRule ? '끄기' : '삭제'}
+            </button>
+          )}
+          <span className="dev__spacer" />
+          <button
+            type="button"
+            className="dev__btn"
+            disabled={!text.trim() || (!dirty && !!active)}
+            onClick={() => saveCombo(pair[0], pair[1], text)}
+          >
+            {active ? (dirty ? '저장' : '저장됨') : '규칙 추가'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ───────────────────────── 카드 조합 탭 ───────────────────────── */
+
+const CardSelect: React.FC<{ value: string; onChange: (key: string) => void }> = ({ value, onChange }) => (
+  <select value={value} onChange={(e) => onChange(e.target.value)}>
+    {ALL_CARDS.map((c) => (
+      <option key={c.key} value={c.key}>
+        {c.type === 'major' ? `${c.number}. ` : ''}{c.nameKo} ({c.name})
+      </option>
+    ))}
+  </select>
+);
+
+const CombosTab: React.FC<{ pair: Pair; onSelect: (pair: Pair) => void }> = ({ pair, onSelect }) => {
+  const overrides = useStore(combosStore);
+  const readings = useStore(readingsStore);
+  const combos = useMemo(() => resolveCombos(overrides), [overrides]);
+  const [newA, setNewA] = useState('m0');
+  const [newB, setNewB] = useState('m1');
+  const [query, setQuery] = useState('');
+
+  const activeIds = new Set(combos.map((c) => c.id));
+  const disabledDocs = DOC_COMBOS.filter((d) => overrides[d.id]?.disabled);
+  const suggestions = REDUCTION_SUGGESTIONS.filter((s) => !activeIds.has(comboKey(s.cards[0], s.cards[1])));
+  const selectedId = comboKey(pair[0], pair[1]);
+  const matches = (c: { cards: Pair }) => !query || comboTitle(c).includes(query);
+
+  const appearances = readings.filter((r) => {
+    const keys = r.cards.map((c) => c.key);
+    return keys.includes(pair[0]) && keys.includes(pair[1]);
+  });
+
+  const item = (c: { id: string; cards: Pair }, meta: string, extra = '') => (
+    <li key={c.id}>
+      <button
+        type="button"
+        className={`dev__item ${c.id === selectedId ? 'dev__item--active' : ''} ${extra}`}
+        onClick={() => onSelect(c.cards)}
+      >
+        <span className="dev__item-q">{comboTitle(c)}</span>
+        <span className="dev__item-meta">{meta}</span>
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="dev__split">
+      <aside className="dev__list">
+        <div className="dev__filters">
+          <input placeholder="카드 이름으로 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+
+        <div className="dev__combo-new">
+          <span className="dev__muted">새 조합</span>
+          <CardSelect value={newA} onChange={setNewA} />
+          <CardSelect value={newB} onChange={setNewB} />
+          <button
+            type="button"
+            className="dev__btn"
+            disabled={newA === newB}
+            onClick={() => onSelect(sortPair(newA, newB))}
+          >
+            {newA === newB ? '서로 다른 카드를 고르세요' : '이 조합 편집'}
+          </button>
+        </div>
+
+        <p className="dev__count">사용 중인 규칙 {combos.length}개</p>
+        <ul>{combos.filter(matches).map((c) => item(c, COMBO_SOURCE_LABEL[c.source]))}</ul>
+
+        {disabledDocs.length > 0 && (
+          <>
+            <p className="dev__count">꺼 둔 문서 규칙</p>
+            <ul>{disabledDocs.filter(matches).map((c) => item(c, '꺼짐', 'dev__item--off'))}</ul>
+          </>
+        )}
+
+        {suggestions.length > 0 && (
+          <>
+            <p className="dev__count">문서 수 축약(예: 1+3=4)으로 이어지는 후보</p>
+            <ul>
+              {suggestions
+                .map((s) => ({ ...s, id: comboKey(s.cards[0], s.cards[1]) }))
+                .filter(matches)
+                .map((s) => item(s, s.label, 'dev__item--off'))}
+            </ul>
+          </>
+        )}
+      </aside>
+
+      <div className="dev__detail">
+        <div className="dev__review">
+          <ComboEditor key={selectedId} pair={pair} />
+        </div>
+        <div className="dev__review">
+          <h4>두 카드의 문서 원문</h4>
+          <div className="dev__grid2">
+            {pair.map((k) => (
+              <div key={k}>
+                <strong>{CARD_BY_KEY[k].nameKo}</strong> <span className="dev__muted">{CARD_BY_KEY[k].astro}</span>
+                <ul className="dev__notes">
+                  {CARD_BY_KEY[k].notes.map((n) => <li key={n}>{n}</li>)}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="dev__muted">이 두 카드가 함께 나온 답변 {appearances.length}건</p>
       </div>
     </div>
   );
@@ -461,8 +683,9 @@ const SummaryEditor: React.FC<{ cardKey: string }> = ({ cardKey }) => {
 const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard }) => {
   const readings = useStore(readingsStore);
   const overrides = useStore(overridesStore);
+  const comboCount = resolveCombos(useStore(combosStore)).length;
 
-  const byCategory = CATEGORIES.map((c) => ({ c, n: readings.filter((r) => r.category === c.id).length }));
+  const byCategory =CATEGORIES.map((c) => ({ c, n: readings.filter((r) => r.category === c.id).length }));
   const maxCat = Math.max(1, ...byCategory.map((x) => x.n));
   const up = readings.filter((r) => r.userFeedback === 'up').length;
   const down = readings.filter((r) => r.userFeedback === 'down').length;
@@ -487,6 +710,7 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
         <Tile label="사용자 반응" value={`👍 ${up} · 👎 ${down}`} />
         <Tile label="평균 평점" value={avg !== null ? `★ ${avg.toFixed(2)}` : '-'} sub={`${rated.length}건 평가`} />
         <Tile label="보완한 해석" value={overrideCount} />
+        <Tile label="카드 조합 규칙" value={comboCount} />
       </div>
 
       <div className="dev__review">
@@ -553,7 +777,7 @@ const BackupTab: React.FC = () => {
     try {
       setMessage('서버에 올리는 중...');
       const n = await importAll(bundle);
-      setMessage(`가져오기 완료 — 답변 ${n.readings}건, 카드 해석 ${n.overrides}건 (중복 답변은 건너뜀)`);
+      setMessage(`가져오기 완료 — 답변 ${n.readings}건, 카드 해석 ${n.overrides}건, 카드 조합 ${n.combos}건 (중복 답변은 건너뜀)`);
     } catch (e) {
       setMessage(`서버 저장 실패: ${(e as Error).message}`);
     }
@@ -564,7 +788,7 @@ const BackupTab: React.FC = () => {
       <div className="dev__review">
         <h4>내보내기</h4>
         <p className="dev__muted">
-          답변 기록과 보완한 카드 해석은 Supabase 에 저장됩니다.
+          답변 기록, 보완한 카드 해석, 카드 조합 규칙은 Supabase 에 저장됩니다.
           지금 화면에 불러온 데이터를 JSON 파일로 내려받습니다.
         </p>
         <button type="button" className="dev__btn" onClick={download}>JSON 내려받기</button>

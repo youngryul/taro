@@ -5,9 +5,10 @@ import { ACTIVE_TAROT_CARDS, shuffleCards, TarotCard } from '../../constants/tar
 import { calculateCirclePositions, SpiralPosition } from '../../utils/spiralLayout';
 import { CATEGORIES, CATEGORY_BY_ID, CategoryId, SPREADS, SPREAD_BY_ID, SpreadId } from '../../data/knowledge';
 import { cardImageUrl } from '../../data/universalTarot';
-import { ENGINE_VERSION, generateReading } from '../../services/readingEngine';
+import { comboTitle, ENGINE_VERSION, generateReading } from '../../services/readingEngine';
+import { resolveCombos } from '../../data/combinations';
 import {
-  addReading, newId, overridesStore, Reading, readingsStore, saveFeedback, saveReadingAi,
+  addReading, combosStore, newId, overridesStore, Reading, readingsStore, saveFeedback, saveReadingAi,
   setReadingUiState, useStore,
 } from '../../services/storage';
 import { generateAiReading, isAiReadingEnabled } from '../../services/aiReading';
@@ -41,7 +42,9 @@ export const AskTarot: React.FC = () => {
   const handleDrawn = (cards: TarotCard[]) => {
     const drawn = cards.map((c, i) => ({ key: c.key, position: spread.positions[i].label }));
     const result = generateReading({
-      question, category, spread: spreadId, cards: drawn, overrides: overridesStore.get(),
+      question, category, spread: spreadId, cards: drawn,
+      overrides: overridesStore.get(),
+      combos: resolveCombos(combosStore.get()),
     });
     const record: Reading = {
       id: newId(),
@@ -272,6 +275,14 @@ const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) =>
                 <span className="ask-tarot__badge">{s.position}</span> {s.title}
               </h4>
               <p>{s.body}</p>
+            </article>
+          ))}
+          {result.combos?.map((c) => (
+            <article key={c.cards.join('+')} className="ask-tarot__block ask-tarot__block--combo">
+              <h4>
+                <span className="ask-tarot__badge">카드 조합</span> {comboTitle(c)}
+              </h4>
+              <p>{c.text}</p>
             </article>
           ))}
           <article className="ask-tarot__block">

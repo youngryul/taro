@@ -10,6 +10,7 @@ import { supabase } from '../lib/supabase';
 import { CARD_BY_KEY } from '../data/universalTarot';
 import { CATEGORY_BY_ID, CategoryId, SPREAD_BY_ID, SpreadId } from '../data/knowledge';
 import { AiAnswer, DrawnCard, ReadingResult } from './storage';
+import { comboTitle } from './readingEngine';
 
 /** .env 의 REACT_APP_ENABLE_AI_READING=true 일 때만 AI 답변 사용 */
 export const isAiReadingEnabled = () => process.env.REACT_APP_ENABLE_AI_READING === 'true';
@@ -53,7 +54,10 @@ export async function generateAiReading({ question, category, spread, cards, bas
         basis: base.sections[i]?.body ?? data.summary,
       };
     }),
-    overall: base.overall,
+    // 조합 해석은 Edge Function 수정 없이 '전체 흐름' 근거에 함께 실어 보냄
+    overall: base.combos?.length
+      ? `${base.overall}\n카드 조합: ${base.combos.map((c) => `${comboTitle(c)} — ${c.text}`).join(' / ')}`
+      : base.overall,
     advice: base.advice,
   };
 
@@ -68,6 +72,7 @@ export async function generateAiReading({ question, category, spread, cards, bas
       const ai = reading.sections.find((r) => r.position === s.position) ?? reading.sections[i];
       return ai?.body ? { ...s, body: ai.body, source: 'ai' } : s;
     }),
+    combos: base.combos,
     overall: reading.overall || base.overall,
     advice: reading.advice || base.advice,
   };

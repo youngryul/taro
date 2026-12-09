@@ -7,7 +7,7 @@ import { HealingMessage } from './components/HealingMessage/HealingMessage';
 import { TarotAdvice } from './components/TarotAdvice/TarotAdvice';
 import { Statistics } from './components/Statistics/Statistics';
 import { DevMode } from './components/DevMode/DevMode';
-import { devModeStore, loadIsAdmin, loadOverrides, resetUserData, useStore } from './services/storage';
+import { devModeStore, loadCombos, loadIsAdmin, loadOverrides, resetUserData, useStore } from './services/storage';
 import { useAuth } from './contexts/AuthContext';
 import { TarotHistory } from './components/TarotHistory/TarotHistory';
 import { supabase } from './lib/supabase';
@@ -33,6 +33,7 @@ const App: React.FC = () => {
     resetUserData();
     if (!uid) return;
     loadOverrides();
+    loadCombos();
     loadIsAdmin(uid).then((admin) => admin && devModeStore.set(true));
   }, [uid]);
 

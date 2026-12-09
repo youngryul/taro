@@ -395,6 +395,53 @@
   gap: 6px;
 }
 
+/* ───── 카드 조합 ───── */
+
+.dev__combo-cards {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.dev__combo-cards img {
+  width: 52px;
+  height: 74px;
+}
+
+.dev__combo-cards img + img {
+  margin-left: -14px;
+  transform: rotate(6deg);
+}
+
+.dev__combo-status {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: #f1ecee;
+  color: #8d7c83;
+}
+
+.dev__combo-status--on {
+  background: #ffe1ec;
+  color: #c04d82;
+}
+
+.dev__combo-new {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px dashed #f0e4e9;
+  margin-bottom: 6px;
+}
+
+.dev__combo-new select {
+  width: 100%;
+}
+
+.dev__item--off {
+  opacity: 0.7;
+}
+
 .dev__cat-override {
   display: grid;
   grid-template-columns: 100px 1fr;

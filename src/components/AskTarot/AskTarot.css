@@ -289,6 +289,10 @@
   border: 1px solid rgba(255, 170, 200, 0.6);
 }
 
+.ask-tarot__block--combo {
+  border: 1px dashed rgba(192, 77, 130, 0.45);
+}
+
 .ask-tarot__block--improved {
   border: 1px solid rgba(255, 170, 200, 0.8);
 }

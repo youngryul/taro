@@ -13,9 +13,11 @@ import { CARD_BY_KEY, CardData, Element, Suit } from '../data/universalTarot';
 import {
   CATEGORY_BY_ID, CategoryId, ELEMENTS, NUMBERS, SPREAD_BY_ID, SpreadId, SUITS,
 } from '../data/knowledge';
-import { CardSection, DrawnCard, Overrides, ReadingResult } from './storage';
+import { CardCombo, comboKey } from '../data/combinations';
+import { CardSection, ComboHit, DrawnCard, Overrides, ReadingResult } from './storage';
 
-export const ENGINE_VERSION = 1;
+/** v2: 카드 조합 규칙(combos) 추가 */
+export const ENGINE_VERSION = 2;
 
 const POSITION_LEAD: Record<string, string> = {
   '핵심 메시지': '',
@@ -163,17 +165,36 @@ function buildAdvice(cards: CardData[], spread: SpreadId): string {
   return tips.length > 0 ? `${base} 카드가 전하는 말: ${tips.map((t) => `“${t}”`).join(' / ')}` : base;
 }
 
+/** 뽑힌 카드 중 두 장씩 짝지어 조합 규칙이 있는지 찾음 (뽑힌 순서대로) */
+export function findCombos(cardKeys: string[], combos: CardCombo[]): ComboHit[] {
+  const byId = new Map(combos.map((c) => [c.id, c]));
+  const hits: ComboHit[] = [];
+  for (let i = 0; i < cardKeys.length; i++) {
+    for (let j = i + 1; j < cardKeys.length; j++) {
+      const rule = byId.get(comboKey(cardKeys[i], cardKeys[j]));
+      if (rule) hits.push({ cards: [cardKeys[i], cardKeys[j]], text: rule.meaning, source: rule.source });
+    }
+  }
+  return hits;
+}
+
+export const comboTitle = (hit: Pick<ComboHit, 'cards'>) =>
+  hit.cards.map((k) => CARD_BY_KEY[k]?.nameKo ?? k).join(' + ');
+
 export interface GenerateInput {
   question: string;
   category: CategoryId;
   spread: SpreadId;
   cards: DrawnCard[];
   overrides: Overrides;
+  /** resolveCombos() 로 만든 실제 조합 규칙 */
+  combos: CardCombo[];
 }
 
-export function generateReading({ category, spread, cards, overrides }: GenerateInput): ReadingResult {
+export function generateReading({ category, spread, cards, overrides, combos }: GenerateInput): ReadingResult {
   const datas = cards.map((c) => CARD_BY_KEY[c.key]);
   const sections = cards.map((c, i) => buildSection(datas[i], c.position, category, overrides));
+  const comboHits = findCombos(cards.map((c) => c.key), combos);
   const cat = CATEGORY_BY_ID[category];
   const last = datas[datas.length - 1];
   const headline =
@@ -184,6 +205,7 @@ export function generateReading({ category, spread, cards, overrides }: Generate
   return {
     headline,
     sections,
+    ...(comboHits.length > 0 ? { combos: comboHits } : {}),
     overall: analyzeOverall(datas),
     advice: buildAdvice(datas, spread),
   };
@@ -195,6 +217,9 @@ export function readingToText(result: ReadingResult): string {
     result.headline,
     '',
     ...result.sections.map((s) => `[${s.position}] ${s.title}\n${s.body}`),
+    ...(result.combos?.length
+      ? ['', ...result.combos.map((c) => `[카드 조합] ${comboTitle(c)}\n${c.text}`)]
+      : []),
     '',
     `[전체 흐름] ${result.overall}`,
     `[조언] ${result.advice}`,

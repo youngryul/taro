@@ -2,6 +2,7 @@
  * Supabase 기반 저장소 (브라우저 저장소는 사용하지 않음).
  * - readings  : tarot_question_readings 테이블 — 질문·카드·답변·AI 답변·피드백·검토
  * - overrides : tarot_card_overrides 테이블 — 개발자가 보완한 카드 해석 (다음 답변 생성부터 반영)
+ * - combos    : tarot_card_combos 테이블 — 개발자가 추가/수정한 카드 조합 규칙 (003 마이그레이션)
  * - isAdmin   : tarot_admins 테이블 — 개발자 모드 권한
  * - devMode   : 개발자 모드 메뉴 노출 여부 (메모리, 새로고침하면 초기화)
  *
@@ -11,6 +12,7 @@
 import { useSyncExternalStore } from 'react';
 import { supabase } from '../lib/supabase';
 import { CategoryId, SpreadId } from '../data/knowledge';
+import { comboKey, ComboOverride, ComboOverrides, isDocCombo, sortPair } from '../data/combinations';
 
 export interface CardSection {
   position: string;
@@ -21,9 +23,18 @@ export interface CardSection {
   source: 'override' | 'doc' | 'ai';
 }
 
+/** 리딩에서 발견된 카드 조합 */
+export interface ComboHit {
+  cards: [string, string];
+  text: string;
+  source: 'doc' | 'edited' | 'custom';
+}
+
 export interface ReadingResult {
   headline: string;
   sections: CardSection[];
+  /** 두 카드 조합 해석 (엔진 v2 부터, 없으면 조합 없음) */
+  combos?: ComboHit[];
   overall: string;
   advice: string;
 }
@@ -102,6 +113,7 @@ function createStore<T>(initial: T): Store<T> {
 
 export const readingsStore = createStore<Reading[]>([]);
 export const overridesStore = createStore<Overrides>({});
+export const combosStore = createStore<ComboOverrides>({});
 export const devModeStore = createStore<boolean>(false);
 export const isAdminStore = createStore<boolean>(false);
 
@@ -151,7 +163,23 @@ const toReading = (r: ReadingRow): Reading => ({
   review: r.review ?? { status: 'new' },
 });
 
-const toOverride = (r: OverrideRow): CardOverride => ({
+interface ComboRow {
+  pair_key: string;
+  card_a: string;
+  card_b: string;
+  meaning: string;
+  disabled: boolean;
+  updated_at: string;
+}
+
+const toCombo = (r: ComboRow): ComboOverride => ({
+  cards: [r.card_a, r.card_b],
+  meaning: r.meaning ?? '',
+  ...(r.disabled ? { disabled: true } : {}),
+  updatedAt: Date.parse(r.updated_at),
+});
+
+const toOverride =(r: OverrideRow): CardOverride => ({
   ...(r.summary ? { summary: r.summary } : {}),
   byCategory: r.by_category ?? {},
   updatedAt: Date.parse(r.updated_at),
@@ -188,6 +216,13 @@ export async function loadOverrides(): Promise<boolean> {
   const { data, error } = await supabase.from('tarot_card_overrides').select('*');
   if (!warn('카드 해석 불러오기', error)) return false;
   overridesStore.set(Object.fromEntries((data as OverrideRow[]).map((r) => [r.card_key, toOverride(r)])));
+  return true;
+}
+
+export async function loadCombos(): Promise<boolean> {
+  const { data, error } = await supabase.from('tarot_card_combos').select('*');
+  if (!warn('카드 조합 불러오기', error)) return false;
+  combosStore.set(Object.fromEntries((data as ComboRow[]).map((r) => [r.pair_key, toCombo(r)])));
   return true;
 }
 
@@ -318,12 +353,60 @@ export async function saveCardOverride(
   return warn('카드 해석 저장', error);
 }
 
+/* ───────── 카드 조합 규칙 (관리자 전용) ───────── */
+
+const comboRow = (o: ComboOverride) => {
+  const [a, b] = sortPair(o.cards[0], o.cards[1]);
+  return {
+    pair_key: comboKey(a, b),
+    card_a: a,
+    card_b: b,
+    meaning: o.meaning,
+    disabled: !!o.disabled,
+    updated_at: new Date(o.updatedAt || Date.now()).toISOString(),
+  };
+};
+
+/** 조합 규칙 추가/수정 (꺼져 있던 문서 규칙이면 다시 켜짐) */
+export async function saveCombo(a: string, b: string, meaning: string): Promise<boolean> {
+  const id = comboKey(a, b);
+  const next: ComboOverride = { cards: sortPair(a, b), meaning: meaning.trim(), updatedAt: Date.now() };
+  combosStore.set((prev) => ({ ...prev, [id]: next }));
+  const { error } = await supabase.from('tarot_card_combos').upsert(comboRow(next));
+  return warn('카드 조합 저장', error);
+}
+
+/** 조합 규칙 삭제 — 문서 규칙은 코드에 있으므로 '꺼짐' 으로 저장 */
+export async function removeCombo(a: string, b: string): Promise<boolean> {
+  const id = comboKey(a, b);
+  if (isDocCombo(id)) {
+    const next: ComboOverride = { cards: sortPair(a, b), meaning: '', disabled: true, updatedAt: Date.now() };
+    combosStore.set((prev) => ({ ...prev, [id]: next }));
+    const { error } = await supabase.from('tarot_card_combos').upsert(comboRow(next));
+    return warn('카드 조합 끄기', error);
+  }
+  return resetCombo(a, b);
+}
+
+/** 서버 수정분을 지워 문서 기본값(또는 없음)으로 되돌림 */
+export async function resetCombo(a: string, b: string): Promise<boolean> {
+  const id = comboKey(a, b);
+  combosStore.set((prev) => {
+    const next = { ...prev };
+    delete next[id];
+    return next;
+  });
+  const { error } = await supabase.from('tarot_card_combos').delete().eq('pair_key', id);
+  return warn('카드 조합 되돌리기', error);
+}
+
 /* ───────── 백업 / 가져오기 ───────── */
 
 export interface ExportBundle {
   exportedAt: string;
   readings: Reading[];
   overrides: Overrides;
+  combos?: ComboOverrides;
 }
 
 export function exportAll(): ExportBundle {
@@ -331,6 +414,7 @@ export function exportAll(): ExportBundle {
     exportedAt: new Date().toISOString(),
     readings: readingsStore.get(),
     overrides: overridesStore.get(),
+    combos: combosStore.get(),
   };
 }
 
@@ -338,9 +422,12 @@ export function exportAll(): ExportBundle {
  * 백업 JSON(예: 예전 브라우저 저장 시절 내려받은 파일)을 서버에 합치기.
  * 이미 있는 답변(id 중복)은 건너뜀. 가져온 답변의 소유자는 현재 계정이 됩니다.
  */
-export async function importAll(bundle: Partial<ExportBundle>): Promise<{ readings: number; overrides: number }> {
+export async function importAll(
+  bundle: Partial<ExportBundle>
+): Promise<{ readings: number; overrides: number; combos: number }> {
   let readings = 0;
   let overrides = 0;
+  let combos = 0;
 
   if (bundle.readings?.length) {
     const rows = bundle.readings.map((r) => ({
@@ -377,6 +464,15 @@ export async function importAll(bundle: Partial<ExportBundle>): Promise<{ readin
     }
   }
 
-  await Promise.all([loadReadings(), loadOverrides()]);
-  return { readings, overrides };
+  if (bundle.combos) {
+    const rows = Object.values(bundle.combos).map(comboRow);
+    if (rows.length) {
+      const { error } = await supabase.from('tarot_card_combos').upsert(rows);
+      if (!warn('카드 조합 가져오기', error)) throw new Error(error?.message);
+      combos = rows.length;
+    }
+  }
+
+  await Promise.all([loadReadings(), loadOverrides(), loadCombos()]);
+  return { readings, overrides, combos };
 }
