@@ -203,6 +203,22 @@
   gap: 12px;
 }
 
+/*
+ * TarotCard 는 원형 배치용으로 position:absolute + 인라인 left/top/transform 을 씀.
+ * 결과 화면에서는 일반 흐름에 놓아야 페이지 왼쪽 위 구석으로 날아가지 않음.
+ * (:hover 도 TarotCard.css 의 !important transform 을 이기도록 함께 지정)
+ */
+.today-fortune__result-card-wrapper .tarot-card,
+.today-fortune__result-card-wrapper .tarot-card:hover {
+  position: relative;
+  left: auto !important;
+  top: auto !important;
+  transform: none !important;
+  width: 120px;
+  height: 192px;
+  cursor: default;
+}
+
 .today-fortune__result-label {
   font-size: 14px;
   font-weight: 600;
