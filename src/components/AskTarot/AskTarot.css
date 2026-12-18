@@ -355,3 +355,26 @@
     min-height: 360px;
   }
 }
+
+.ask-tarot__share {
+  align-self: center;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: 1.5px dashed rgba(192, 77, 130, 0.55);
+  background: rgba(255, 255, 255, 0.85);
+  color: #b2416f;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.ask-tarot__share:not(:disabled):hover {
+  transform: translateY(-2px);
+}
+
+.ask-tarot__share:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

@@ -12,6 +12,7 @@ import {
   setReadingUiState, useStore,
 } from '../../services/storage';
 import { generateAiReading, isAiReadingEnabled } from '../../services/aiReading';
+import { ShareCard } from '../ShareCard/ShareCard';
 
 type Step = 'question' | 'draw' | 'result';
 
@@ -249,6 +250,8 @@ const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) =>
   const result = reading.ai?.result ?? reading.result;
   const aiPending = reading.aiStatus === 'pending';
   const improved = reading.review.improvedAnswer?.trim();
+  const [shareOpen, setShareOpen] = useState(false);
+  const cat = CATEGORY_BY_ID[reading.category];
 
   return (
     <div className="ask-tarot__result">
@@ -310,6 +313,26 @@ const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) =>
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        className="ask-tarot__share"
+        onClick={() => setShareOpen(true)}
+        disabled={aiPending}
+      >
+        {aiPending ? '해석이 끝나면 공유할 수 있어요' : '📸 결과 카드 이미지로 공유하기'}
+      </button>
+
+      <ShareCard
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        input={{
+          question: reading.question,
+          categoryLabel: `${cat.icon} ${cat.name}`,
+          cards: reading.cards,
+          headline: result.headline,
+        }}
+      />
 
       <div className="ask-tarot__actions">
         <button type="button" className="ask-tarot__secondary" onClick={onAgain}>같은 질문 다시 뽑기</button>
