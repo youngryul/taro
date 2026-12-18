@@ -180,6 +180,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     });
     if (error || !data.session) pendingGuestId.current = null;
     if (error) throw error;
+    // 메일 인증이 켜져 있으면 Supabase 는 이미 가입된 이메일에도 오류 대신
+    // identities 가 빈 가짜 user 를 돌려줌(이메일 열거 방지). 메일도 발송되지 않음.
+    if (data.user && data.user.identities?.length === 0) {
+      throw new Error('User already registered');
+    }
     return { needsConfirmation: !data.session };
   };
 

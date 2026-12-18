@@ -73,7 +73,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setPassword('');
       onClose();
     } catch (err) {
-      setError(translateAuthError(err instanceof Error ? err.message : String(err)));
+      const message = err instanceof Error ? err.message : String(err);
+      // 이미 가입된 이메일이면 로그인 모드로 전환 (입력한 이메일은 유지)
+      if (mode === 'signup' && /already (been )?registered/i.test(message)) {
+        setMode('login');
+        setPassword('');
+      }
+      setError(translateAuthError(message));
     } finally {
       setPending(false);
     }
