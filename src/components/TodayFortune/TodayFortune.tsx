@@ -10,7 +10,7 @@ import {
   TarotCard as TarotCardType 
 } from '../../constants/tarotCards';
 import { calculateCirclePositions, SpiralPosition } from '../../utils/spiralLayout';
-import { drawTodayTarot, saveTarotReading } from '../../services/tarotService';
+import { saveTodayTarot } from '../../services/tarotService';
 
 /**
  * 애니메이션 단계 타입
@@ -26,6 +26,7 @@ export const TodayFortune: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   
   const [phase, setPhase] = useState<Phase>('initial');
   const [shuffledCards, setShuffledCards] = useState<TarotCardType[]>([]);
@@ -105,6 +106,7 @@ export const TodayFortune: React.FC = () => {
     setSelectedCards([]);
     setFlippedCardIds([]);
     setCardPositions([]);
+    setIsSaved(false);
   };
 
   // 타로 결과 저장
@@ -114,18 +116,16 @@ export const TodayFortune: React.FC = () => {
       return;
     }
 
-    if (selectedCards.length !== SELECTED_CARDS_COUNT || !user?.id) {
+    if (selectedCards.length !== SELECTED_CARDS_COUNT || !user?.id || isSaved) {
       return;
     }
 
     try {
       setIsSaving(true);
-      // 첫 번째 카드를 오늘의 타로로 저장
-      const result = await drawTodayTarot(user.id);
-      if (result.reading?.reading_id) {
-        await saveTarotReading(result.reading.reading_id, user.id);
-        alert('타로 결과가 저장되었습니다!');
-      }
+      // 사용자가 처음 고른 카드를 오늘의 타로로 저장
+      await saveTodayTarot(user.id, selectedCards[0]);
+      setIsSaved(true);
+      alert('타로 결과가 저장되었습니다!');
     } catch (error) {
       console.error('저장 오류:', error);
       alert('저장에 실패했습니다. 다시 시도해주세요.');
@@ -180,10 +180,16 @@ export const TodayFortune: React.FC = () => {
             <button 
               className="today-fortune__save-button"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || isSaved}
               type="button"
             >
-              {isSaving ? '저장 중...' : isAuthenticated ? '이 타로 저장하기' : '이 타로를 당신의 이야기로 남길까요?'}
+              {isSaving
+                ? '저장 중...'
+                : isSaved
+                  ? '✓ 히스토리에 저장됐어요'
+                  : isAuthenticated
+                    ? '이 타로 저장하기'
+                    : '이 타로를 당신의 이야기로 남길까요?'}
             </button>
             <button 
               className="today-fortune__reset-button"

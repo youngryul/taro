@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { getTarotHistory } from '../../services/tarotService';
+import { getTarotCards, getTarotHistory } from '../../services/tarotService';
 import { Database } from '../../lib/supabase';
 import { TarotCard } from '../../constants/tarotCards';
 import { TarotCard as TarotCardComponent } from '../TarotCard/TarotCard';
@@ -62,9 +62,8 @@ const TodayHistory: React.FC = () => {
         const history = await getTarotHistory(user.id);
         setReadings(history);
 
-        // 카드 데이터 로드
-        const { TAROT_CARDS } = await import('../../constants/tarotCards');
-        setCards(TAROT_CARDS);
+        // reading.card_id 는 DB 카드 id 이므로 DB id 가 붙은 덱으로 찾음 (덱 순서 id 와 다름)
+        setCards(await getTarotCards());
       } catch (error) {
         console.error('히스토리 로드 오류:', error);
       } finally {

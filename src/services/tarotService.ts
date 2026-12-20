@@ -62,7 +62,7 @@ export const drawTodayTarot = async (
       card_id: randomCard.id,
       question_type: 'today',
       is_reversed: Math.random() > 0.5, // 랜덤으로 정/역 위치 결정
-      is_paid: false,
+      // is_paid 는 보내지 않음: 결제 컬럼은 클라이언트 INSERT 권한이 없어(000 마이그레이션) 보내면 42501 오류. 기본값 false
       reading_result: randomCard.meaning, // 기본 해석
     };
 
@@ -84,6 +84,34 @@ export const drawTodayTarot = async (
     console.error('오늘의 타로 뽑기 오류:', error);
     throw error;
   }
+};
+
+/**
+ * 사용자가 직접 고른 카드를 오늘의 타로로 저장 (로그인 사용자)
+ * 화면 카드 id 는 프론트 덱 순서라 DB card_id 와 다르므로 key 로 DB 카드를 찾습니다.
+ */
+export const saveTodayTarot = async (userId: string, card: TarotCard): Promise<TarotReading> => {
+  const dbCard = (await getTarotCards()).find((c) => c.key === card.key);
+  if (!dbCard) throw new Error(`DB 에서 카드를 찾지 못했습니다: ${card.key}`);
+
+  const { data, error } = await supabase
+    .from('tarot_readings')
+    .insert({
+      user_id: userId,
+      guest_id: null,
+      card_id: dbCard.id,
+      question_type: 'today',
+      is_reversed: false,
+      reading_result: card.meaning,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    console.error('오늘의 타로 저장 오류:', error);
+    throw error;
+  }
+  return data;
 };
 
 /**
@@ -151,6 +179,12 @@ export const getTarotHistory = async (
   }
 };
 
+const DB_SUIT_TO_DECK: Record<string, string> = { pentacles: 'disks' };
+/** DB 마이너 번호 → 덱 번호 (12 Knight 는 덱에 없음) */
+const DB_NUMBER_TO_DECK: Record<number, number | undefined> = {
+  1: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 13: 12, 14: 13,
+};
+
 /**
  * 타로 카드 목록 조회
  */
@@ -165,13 +199,17 @@ export const getTarotCards = async (): Promise<TarotCard[]> => {
 
     // DB 데이터를 프론트엔드 덱(유니버셜 타로 74장)의 같은 카드에 맞춰 변환.
     // 카드 key·이름·이미지는 프론트엔드 덱 기준이고, DB 의 id 만 유지합니다.
-    // 덱에 없는 카드(예: 78장 덱의 14번 인물 카드)는 제외합니다.
+    //   - 수트: DB 'pentacles' = 덱 'disks'
+    //   - 인물 카드: DB 는 11 Page · 12 Knight · 13 Queen · 14 King (78장),
+    //     덱은 11 Knave · 12 Queen · 13 King (74장) → Knave=Page, Knight 는 덱에 없어 제외
     const { TAROT_CARDS } = await import('../constants/tarotCards');
     return (data || []).flatMap((card) => {
       const local = TAROT_CARDS.find((c) =>
         card.card_type === 'major'
           ? c.type === 'major' && c.id === card.card_id
-          : c.type === 'minor' && c.suit === card.card_suit && c.number === card.card_number
+          : c.type === 'minor' &&
+            c.suit === (DB_SUIT_TO_DECK[card.card_suit] ?? card.card_suit) &&
+            c.number === DB_NUMBER_TO_DECK[card.card_number]
       );
       return local ? [{ ...local, id: card.card_id }] : [];
     });
