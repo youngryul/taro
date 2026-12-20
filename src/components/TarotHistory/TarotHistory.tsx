@@ -4,15 +4,47 @@ import { getTarotHistory } from '../../services/tarotService';
 import { Database } from '../../lib/supabase';
 import { TarotCard } from '../../constants/tarotCards';
 import { TarotCard as TarotCardComponent } from '../TarotCard/TarotCard';
+import { QuestionHistory } from './QuestionHistory';
 import './TarotHistory.css';
 
 type TarotReading = Database['public']['Tables']['tarot_readings']['Row'];
 
+type HistoryTab = 'question' | 'today';
+
 /**
- * 타로 히스토리 컴포넌트
- * 로그인한 사용자의 타로 뽑기 기록을 표시
+ * 히스토리 화면
+ * - 질문 타로: 과거 질문·카드·답변 다시 보기 + 결과 피드백(맞았는지) — 익명 사용자도 사용
+ * - 오늘의 타로: 로그인한 사용자의 오늘의 타로 기록
  */
 export const TarotHistory: React.FC = () => {
+  const [tab, setTab] = useState<HistoryTab>('question');
+  return (
+    <section className="tarot-history">
+      <h2 className="tarot-history__title">나의 타로 히스토리</h2>
+      <div className="tarot-history__tabs" role="tablist">
+        {([
+          ['question', '💭 질문 타로'],
+          ['today', '🎴 오늘의 타로'],
+        ] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={`tarot-history__tab ${tab === id ? 'tarot-history__tab--active' : ''}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'question' ? <QuestionHistory /> : <TodayHistory />}
+    </section>
+  );
+};
+
+/** 로그인한 사용자의 오늘의 타로 기록 */
+const TodayHistory: React.FC = () => {
   const { user, isAuthenticated } = useAuth();
   const [readings, setReadings] = useState<TarotReading[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,7 +77,7 @@ export const TarotHistory: React.FC = () => {
 
   if (!isAuthenticated) {
     return (
-      <div className="tarot-history">
+      <div>
         <div className="tarot-history__empty">
           <p>로그인하면 타로 히스토리를 확인할 수 있어요</p>
         </div>
@@ -55,7 +87,7 @@ export const TarotHistory: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="tarot-history">
+      <div>
         <div className="tarot-history__loading">
           <div className="tarot-history__loading-spinner">✨</div>
           <p>히스토리를 불러오는 중...</p>
@@ -66,8 +98,7 @@ export const TarotHistory: React.FC = () => {
 
   if (readings.length === 0) {
     return (
-      <div className="tarot-history">
-        <h2 className="tarot-history__title">나의 타로 히스토리</h2>
+      <div>
         <div className="tarot-history__empty">
           <p>아직 저장된 타로가 없어요</p>
           <p className="tarot-history__empty-hint">
@@ -79,8 +110,7 @@ export const TarotHistory: React.FC = () => {
   }
 
   return (
-    <div className="tarot-history">
-      <h2 className="tarot-history__title">나의 타로 히스토리</h2>
+    <div>
       <div className="tarot-history__list">
         {readings.map((reading) => {
           const card = cards.find((c) => c.id === reading.card_id);

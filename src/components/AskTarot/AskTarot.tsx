@@ -246,20 +246,17 @@ export const ReadingCards: React.FC<{ reading: Reading; size?: 'md' | 'sm' }> = 
   </div>
 );
 
-const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) => {
-  const result = reading.ai?.result ?? reading.result;
+/** 사용자에게 보여 줄 답변 (AI 답변 > 규칙 엔진 답변) */
+export const displayedResult = (reading: Reading) => reading.ai?.result ?? reading.result;
+
+/** 헤드라인 + 자리별 해석 + 조합 + 전체 흐름 + 조언 (질문 화면·히스토리에서 함께 사용) */
+export const ReadingBody: React.FC<{ reading: Reading }> = ({ reading }) => {
+  const result = displayedResult(reading);
   const aiPending = reading.aiStatus === 'pending';
   const improved = reading.review.improvedAnswer?.trim();
-  const [shareOpen, setShareOpen] = useState(false);
-  const cat = CATEGORY_BY_ID[reading.category];
 
   return (
-    <div className="ask-tarot__result">
-      <p className="ask-tarot__result-question">
-        {CATEGORY_BY_ID[reading.category].icon} “{reading.question}”
-      </p>
-      <ReadingCards reading={reading} />
-
+    <>
       <h3 className="ask-tarot__headline">{result.headline}</h3>
       {aiPending && !improved && (
         <p className="ask-tarot__ai-status">✦ 타로 리더가 당신의 질문에 맞춰 해석을 다듬고 있어요...</p>
@@ -298,6 +295,24 @@ const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) =>
           </article>
         </>
       )}
+    </>
+  );
+};
+
+const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) => {
+  const result = displayedResult(reading);
+  const aiPending = reading.aiStatus === 'pending';
+  const [shareOpen, setShareOpen] = useState(false);
+  const cat = CATEGORY_BY_ID[reading.category];
+
+  return (
+    <div className="ask-tarot__result">
+      <p className="ask-tarot__result-question">
+        {cat.icon} “{reading.question}”
+      </p>
+      <ReadingCards reading={reading} />
+
+      <ReadingBody reading={reading} />
 
       <div className="ask-tarot__feedback">
         <span>이 해석이 도움이 되었나요?</span>
@@ -313,6 +328,10 @@ const ReadingView: React.FC<ReadingViewProps> = ({ reading, onAgain, onNew }) =>
           </button>
         ))}
       </div>
+      <p className="ask-tarot__outcome-hint">
+        시간이 지나 결과가 나오면 <strong>📜 히스토리</strong>에서 이 답변이 맞았는지 알려 주세요.
+        남겨 주신 이야기는 다음 해석을 더 정확하게 다듬는 데 쓰여요.
+      </p>
 
       <button
         type="button"

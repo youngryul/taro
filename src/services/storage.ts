@@ -54,6 +54,15 @@ export interface Review {
   reviewedAt?: number;
 }
 
+/** 시간이 지난 뒤 사용자가 남기는 '답변이 맞았는지' 피드백 */
+export type OutcomeValue = 'hit' | 'partial' | 'miss';
+
+export interface Outcome {
+  value: OutcomeValue;
+  note?: string;
+  at: number;
+}
+
 export interface AiAnswer {
   result: ReadingResult;
   model: string;
@@ -62,6 +71,8 @@ export interface AiAnswer {
 
 export interface Reading {
   id: string;
+  /** 답변 주인 (서버에서 불러온 답변만 있음, 방금 만든 답변은 undefined) */
+  userId?: string;
   createdAt: number;
   question: string;
   category: CategoryId;
@@ -74,6 +85,8 @@ export interface Reading {
   /** AI 답변 진행 상태 — 화면 표시용, 서버에 저장하지 않음 */
   aiStatus?: 'pending' | 'done' | 'failed';
   userFeedback?: 'up' | 'down';
+  /** 결과 피드백 (맞았어요/일부/틀렸어요) — AI 프롬프트 강화에 사용 */
+  outcome?: Outcome;
   review: Review;
 }
 
@@ -136,6 +149,9 @@ interface ReadingRow {
   ai_model: string | null;
   ai_created_at: string | null;
   user_feedback: 'up' | 'down' | null;
+  outcome?: OutcomeValue | null;
+  outcome_note?: string | null;
+  outcome_at?: string | null;
   review: Review | null;
   created_at: string;
 }
@@ -149,6 +165,7 @@ interface OverrideRow {
 
 const toReading = (r: ReadingRow): Reading => ({
   id: r.id,
+  userId: r.user_id,
   createdAt: Date.parse(r.created_at),
   question: r.question,
   category: r.category,
@@ -160,6 +177,13 @@ const toReading = (r: ReadingRow): Reading => ({
     ? { result: r.ai_result, model: r.ai_model ?? '', createdAt: Date.parse(r.ai_created_at ?? r.created_at) }
     : undefined,
   userFeedback: r.user_feedback ?? undefined,
+  outcome: r.outcome
+    ? {
+        value: r.outcome,
+        ...(r.outcome_note ? { note: r.outcome_note } : {}),
+        at: Date.parse(r.outcome_at ?? r.created_at),
+      }
+    : undefined,
   review: r.review ?? { status: 'new' },
 });
 
@@ -288,6 +312,23 @@ export async function saveFeedback(id: string, feedback: 'up' | 'down' | undefin
     p_feedback: feedback ?? null,
   });
   return warn('피드백 저장', error);
+}
+
+/** 결과 피드백 저장 (undefined 면 지움). 004 마이그레이션의 RPC 사용 */
+export async function saveOutcome(id: string, value: OutcomeValue | undefined, note?: string): Promise<boolean> {
+  const trimmed = note?.trim().slice(0, 500);
+  const previous = readingsStore.get().find((r) => r.id === id)?.outcome;
+  patchLocal(id, {
+    outcome: value ? { value, ...(trimmed ? { note: trimmed } : {}), at: Date.now() } : undefined,
+  });
+  const { error } = await supabase.rpc('tarot_set_reading_outcome', {
+    p_id: id,
+    p_outcome: value ?? null,
+    p_note: value ? trimmed || null : null,
+  });
+  // 실패하면 화면을 원래대로 (저장된 것처럼 보이지 않게)
+  if (error) patchLocal(id, { outcome: previous });
+  return warn('결과 피드백 저장', error);
 }
 
 /* ───────── 관리자(개발자 모드) 전용 ───────── */
@@ -442,6 +483,9 @@ export async function importAll(
       ai_model: r.ai?.model ?? null,
       ai_created_at: r.ai ? new Date(r.ai.createdAt).toISOString() : null,
       user_feedback: r.userFeedback ?? null,
+      outcome: r.outcome?.value ?? null,
+      outcome_note: r.outcome?.note ?? null,
+      outcome_at: r.outcome ? new Date(r.outcome.at).toISOString() : null,
       review: r.review ?? { status: 'new' },
       created_at: new Date(r.createdAt).toISOString(),
     }));

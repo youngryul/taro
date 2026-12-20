@@ -13,6 +13,10 @@ import {
   saveCombo, updateReview, useStore,
 } from '../../services/storage';
 import { useAuth } from '../../contexts/AuthContext';
+import { OUTCOMES } from '../TarotHistory/QuestionHistory';
+
+const OUTCOME_ICON = Object.fromEntries(OUTCOMES.map((o) => [o.value, o.icon])) as Record<string, string>;
+const OUTCOME_LABEL = Object.fromEntries(OUTCOMES.map((o) => [o.value, `${o.icon} ${o.label}`])) as Record<string, string>;
 
 type Tab = 'readings' | 'cards' | 'combos' | 'stats' | 'backup';
 type Pair = [string, string];
@@ -114,6 +118,7 @@ const ReadingsTab: React.FC<{
   const [category, setCategory] = useState<CategoryId | 'all'>('all');
   const [status, setStatus] = useState<ReviewStatus | 'all'>('all');
   const [feedback, setFeedback] = useState<'all' | 'up' | 'down'>('all');
+  const [outcome, setOutcome] = useState<'all' | 'none' | 'hit' | 'partial' | 'miss'>('all');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -122,6 +127,7 @@ const ReadingsTab: React.FC<{
       (category === 'all' || r.category === category) &&
       (status === 'all' || r.review.status === status) &&
       (feedback === 'all' || r.userFeedback === feedback) &&
+      (outcome === 'all' || (outcome === 'none' ? !r.outcome : r.outcome?.value === outcome)) &&
       (!query || r.question.includes(query))
   );
   const selected = readings.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
@@ -144,6 +150,11 @@ const ReadingsTab: React.FC<{
             <option value="up">👍 도움됨</option>
             <option value="down">👎 아쉬움</option>
           </select>
+          <select value={outcome} onChange={(e) => setOutcome(e.target.value as typeof outcome)}>
+            <option value="all">결과 피드백 전체</option>
+            <option value="none">결과 피드백 없음</option>
+            {OUTCOMES.map((o) => <option key={o.value} value={o.value}>{o.icon} {o.label}</option>)}
+          </select>
         </div>
         <p className="dev__count">{filtered.length}개 / 전체 {readings.length}개</p>
         {filtered.length === 0 && (
@@ -165,6 +176,7 @@ const ReadingsTab: React.FC<{
                 <span className="dev__item-meta">
                   {formatDate(r.createdAt)} · {r.cards.map((c) => CARD_BY_KEY[c.key].nameKo).join(', ')}
                   {r.userFeedback && ` · ${r.userFeedback === 'up' ? '👍' : '👎'}`}
+                  {r.outcome && ` · ${OUTCOME_ICON[r.outcome.value]}`}
                   {r.review.rating ? ` · ★${r.review.rating}` : ''}
                 </span>
               </button>
@@ -241,6 +253,13 @@ const ReadingDetail: React.FC<{
 
       <div className="dev__grid2">
         <div>
+          {reading.outcome && (
+            <div className="dev__review">
+              <h4>사용자 결과 피드백 <small>({formatDate(reading.outcome.at)})</small></h4>
+              <p><strong>{OUTCOME_LABEL[reading.outcome.value]}</strong></p>
+              {reading.outcome.note && <pre className="dev__pre">{reading.outcome.note}</pre>}
+            </div>
+          )}
           <h4>생성된 답변 {reading.userFeedback && <small>(사용자 {reading.userFeedback === 'up' ? '👍' : '👎'})</small>}</h4>
           <pre className="dev__pre">{currentText}</pre>
           {reading.ai && (
@@ -689,6 +708,12 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
   const maxCat = Math.max(1, ...byCategory.map((x) => x.n));
   const up = readings.filter((r) => r.userFeedback === 'up').length;
   const down = readings.filter((r) => r.userFeedback === 'down').length;
+  const outcomeCount = (v: string) => readings.filter((r) => r.outcome?.value === v).length;
+  const withOutcome = readings.filter((r) => r.outcome).length;
+  // 맞음 1점, 일부 0.5점으로 계산한 적중률
+  const hitRate = withOutcome
+    ? Math.round(((outcomeCount('hit') + outcomeCount('partial') * 0.5) / withOutcome) * 100)
+    : null;
   const reviewed = readings.filter((r) => r.review.status === 'reviewed').length;
   const needs = readings.filter((r) => r.review.status === 'needs-work').length;
   const rated = readings.filter((r) => r.review.rating);
@@ -708,6 +733,11 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
         <Tile label="검토 완료" value={`${reviewed}`} sub={readings.length ? `${Math.round((reviewed / readings.length) * 100)}%` : ''} />
         <Tile label="보완 필요" value={needs} />
         <Tile label="사용자 반응" value={`👍 ${up} · 👎 ${down}`} />
+        <Tile
+          label="결과 피드백"
+          value={OUTCOMES.map((o) => `${o.icon} ${outcomeCount(o.value)}`).join(' · ')}
+          sub={hitRate !== null ? `적중률 ${hitRate}% (${withOutcome}건)` : '아직 없음'}
+        />
         <Tile label="평균 평점" value={avg !== null ? `★ ${avg.toFixed(2)}` : '-'} sub={`${rated.length}건 평가`} />
         <Tile label="보완한 해석" value={overrideCount} />
         <Tile label="카드 조합 규칙" value={comboCount} />
