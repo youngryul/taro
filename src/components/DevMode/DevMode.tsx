@@ -743,6 +743,8 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
         <Tile label="카드 조합 규칙" value={comboCount} />
       </div>
 
+      <VersionCompare readings={readings} />
+
       <div className="dev__review">
         <h4>카테고리별 질문 수</h4>
         {byCategory.map(({ c, n }) => (
@@ -767,6 +769,132 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
           ))}
         </div>
       </div>
+    </div>
+  );
+};
+
+/* ───────── 엔진 버전별 비교 ───────── */
+
+type AiFilter = 'all' | 'no-ai' | 'ai-only';
+
+/** 이보다 적으면 비율·평균을 믿기 어려움 */
+const MIN_SAMPLE = 5;
+
+interface VersionRow {
+  version: number;
+  total: number;
+  rated: number;
+  avg: number | null;
+  up: number;
+  down: number;
+  /** 👍 / (👍 + 👎) */
+  upRate: number | null;
+}
+
+function summarizeByVersion(readings: Reading[]): VersionRow[] {
+  const groups = new Map<number, Reading[]>();
+  readings.forEach((r) => groups.set(r.engineVersion, [...(groups.get(r.engineVersion) ?? []), r]));
+  return Array.from(groups.entries())
+    .sort((a, b) => b[0] - a[0])
+    .map(([version, rs]) => {
+      const ratings = rs.map((r) => r.review.rating).filter((n): n is number => !!n);
+      const up = rs.filter((r) => r.userFeedback === 'up').length;
+      const down = rs.filter((r) => r.userFeedback === 'down').length;
+      return {
+        version,
+        total: rs.length,
+        rated: ratings.length,
+        avg: ratings.length ? ratings.reduce((s, n) => s + n, 0) / ratings.length : null,
+        up,
+        down,
+        upRate: up + down ? up / (up + down) : null,
+      };
+    });
+}
+
+const VersionCompare: React.FC<{ readings: Reading[] }> = ({ readings }) => {
+  const [aiFilter, setAiFilter] = useState<AiFilter>('all');
+  const scoped = readings.filter((r) =>
+    aiFilter === 'all' ? true : aiFilter === 'ai-only' ? !!r.ai : !r.ai
+  );
+  const rows = summarizeByVersion(scoped);
+  // 표본이 충분한 버전 중 최고값 강조
+  const bestAvg = Math.max(...rows.filter((r) => r.rated >= MIN_SAMPLE && r.avg !== null).map((r) => r.avg as number));
+  const bestUp = Math.max(...rows.filter((r) => r.up + r.down >= MIN_SAMPLE && r.upRate !== null).map((r) => r.upRate as number));
+
+  return (
+    <div className="dev__review">
+      <div className="dev__row">
+        <h4>엔진 버전별 비교</h4>
+        <span className="dev__spacer" />
+        <select className="dev__vfilter" value={aiFilter} onChange={(e) => setAiFilter(e.target.value as AiFilter)}>
+          <option value="all">AI 답변 포함 (전체)</option>
+          <option value="no-ai">규칙 엔진 답변만 (AI 제외)</option>
+          <option value="ai-only">AI 답변이 보여진 것만</option>
+        </select>
+      </div>
+      {rows.length === 0 ? (
+        <p className="dev__empty">데이터가 없습니다.</p>
+      ) : (
+        <table className="dev__vtable">
+          <thead>
+            <tr>
+              <th>버전</th>
+              <th>답변</th>
+              <th>평균 평점</th>
+              <th>👍 / 👎</th>
+              <th>👍 비율</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const fewRated = r.rated < MIN_SAMPLE;
+              const fewReactions = r.up + r.down < MIN_SAMPLE;
+              return (
+                <tr key={r.version}>
+                  <td>
+                    v{r.version}
+                    {r.version === ENGINE_VERSION && <span className="dev__vbadge">현재</span>}
+                  </td>
+                  <td>{r.total}</td>
+                  <td>
+                    {r.avg !== null ? (
+                      <div className="dev__vmetric">
+                        <div className="dev__vbar"><i style={{ width: `${(r.avg / 5) * 100}%` }} /></div>
+                        <b className={!fewRated && r.avg === bestAvg ? 'dev__vbest' : ''}>★ {r.avg.toFixed(2)}</b>
+                        <small>{r.rated}건{fewRated && ' · 표본 적음'}</small>
+                      </div>
+                    ) : (
+                      <span className="dev__muted">평가 없음</span>
+                    )}
+                  </td>
+                  <td>👍 {r.up} · 👎 {r.down}</td>
+                  <td>
+                    {r.upRate !== null ? (
+                      <div className="dev__vmetric">
+                        <div className="dev__vbar dev__vbar--split">
+                          <i style={{ width: `${r.upRate * 100}%` }} />
+                        </div>
+                        <b className={!fewReactions && r.upRate === bestUp ? 'dev__vbest' : ''}>
+                          {Math.round(r.upRate * 100)}%
+                        </b>
+                        <small>{r.up + r.down}건{fewReactions && ' · 표본 적음'}</small>
+                      </div>
+                    ) : (
+                      <span className="dev__muted">반응 없음</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="dev__muted">
+        버전은 답변을 만든 규칙 엔진 기준이에요. ‘재생성 답변으로 교체’하면 버전이 바뀌어 이전 반응도 새 버전에 묶이고,
+        AI 답변이 있으면 사용자는 AI 문장에 반응한 것이라 엔진 비교에는 ‘AI 제외’가 더 정확해요.
+        {' '}{MIN_SAMPLE}건 미만은 ‘표본 적음’으로 표시하고 최고값 강조에서 빼요.
+      </p>
     </div>
   );
 };

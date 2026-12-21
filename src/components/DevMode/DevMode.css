@@ -602,3 +602,80 @@
     flex-direction: column;
   }
 }
+
+/* 엔진 버전별 비교 */
+.dev__vtable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.dev__vtable th,
+.dev__vtable td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #f1e6ea;
+  text-align: left;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.dev__vtable th {
+  color: #8d7c83;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.dev__vbadge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffe1ec;
+  color: #c04d82;
+  font-size: 11px;
+}
+
+.dev__vmetric {
+  display: grid;
+  grid-template-columns: minmax(60px, 120px) auto;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.dev__vmetric small {
+  grid-column: 1 / -1;
+  color: #a3949a;
+  font-size: 11px;
+}
+
+.dev__vbar {
+  height: 8px;
+  background: #f6edf1;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.dev__vbar i {
+  display: block;
+  height: 100%;
+  background: #e7799f;
+  border-radius: 4px;
+}
+
+/* 👍 비율: 채워진 쪽 👍(초록), 나머지 👎(옅은 빨강) */
+.dev__vbar--split {
+  background: #f6d4d4;
+}
+
+.dev__vbar--split i {
+  background: #5fb38a;
+  border-radius: 4px 0 0 4px;
+}
+
+.dev__vbest {
+  color: #c04d82;
+}
+
+.dev__vfilter {
+  width: auto !important;
+  flex: none;
+}
