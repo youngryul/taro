@@ -15,22 +15,90 @@ import {
 } from '../data/knowledge';
 import { CardCombo, comboKey } from '../data/combinations';
 import { CardSection, ComboHit, DrawnCard, Overrides, ReadingResult } from './storage';
+import { hasBatchim, josa, pickBy, softenTone } from './warmTone';
 
-/** v2: 카드 조합 규칙(combos) 추가 */
-export const ENGINE_VERSION = 2;
+/** v2: 카드 조합 규칙(combos) 추가 · v3: 친근하게 위로하는 풀이 말투 */
+export const ENGINE_VERSION = 3;
 
+/** 자리별 여는 말 — 옆에서 카드를 함께 펼쳐 보는 느낌으로 */
 const POSITION_LEAD: Record<string, string> = {
-  '핵심 메시지': '',
-  '과거': '지금 상황의 바탕에는 이런 흐름이 있었습니다. ',
-  '현재': '지금 당신은 이런 상태에 놓여 있습니다. ',
-  '미래': '이대로 흘러가면 이런 방향이 보입니다. ',
-  '상황': '질문의 현재 상황은 이렇습니다. ',
-  '조언': '이렇게 해보길 권합니다. ',
-  '결과': '조언을 따른다면 이런 결과로 이어집니다. ',
+  '핵심 메시지': '지금 당신에게 꼭 들려주고 싶은 이야기예요. ',
+  '과거': '먼저 지나온 시간부터 같이 볼게요. ',
+  '현재': '이번엔 지금 당신이 서 있는 자리예요. ',
+  '미래': '앞으로 펼쳐질 흐름도 살짝 엿볼게요. ',
+  '상황': '먼저 지금 상황을 차분히 들여다볼게요. ',
+  '조언': '카드가 조심스럽게 건네는 조언이에요. ',
+  '결과': '그 조언을 따라가 보면 이런 모습이 기다리고 있어요. ',
 };
 
+type Tone = 'good' | 'hard' | 'neutral';
+
+/** 카드 톤 × 자리 시점에 맞춘 공감·위로 한마디 */
+const EMPATHY: Record<'past' | 'now' | 'future', Record<Tone, string[]>> = {
+  past: {
+    hard: [
+      '그동안 마음고생이 많았을 것 같아요. 그 시간을 버텨 낸 것만으로도 정말 대단해요.',
+      '쉽지 않은 시간을 지나왔네요. 그때의 당신도 할 수 있는 만큼 최선을 다했던 거예요.',
+    ],
+    good: [
+      '그때 쌓아 둔 좋은 기운이 지금의 당신을 든든하게 받쳐 주고 있어요.',
+      '그 시간 속에서 당신은 생각보다 많은 걸 해냈어요.',
+    ],
+    neutral: [
+      '그 시간들이 모여 지금의 당신을 만들었어요. 하나도 헛된 건 없었어요.',
+      '그때의 선택들이 지금으로 이어지고 있어요. 스스로를 너무 탓하지 않아도 돼요.',
+    ],
+  },
+  now: {
+    hard: [
+      '요즘 마음이 많이 무거웠죠? 지금 힘든 건 당신이 약해서가 아니라, 그만큼 애쓰고 있다는 뜻이에요.',
+      '혼자 견디느라 지쳤을 것 같아요. 잠깐 쉬어 가도 괜찮아요. 카드도 당신 편이에요.',
+    ],
+    good: [
+      '지금 당신 곁에 좋은 기운이 머물러 있어요. 이 순간을 마음껏 누려도 괜찮아요.',
+      '스스로를 조금 더 믿어 봐도 좋아요. 당신은 이미 잘하고 있어요.',
+    ],
+    neutral: [
+      '아직 마음이 정해지지 않아도 괜찮아요. 천천히 내 마음의 소리를 들어 보세요.',
+      '어느 쪽으로 흘러갈지는 당신이 고를 수 있어요. 서두르지 않아도 돼요.',
+    ],
+  },
+  future: {
+    hard: [
+      '걱정이 될 수 있지만, 미리 알았으니 오히려 다행이에요. 천천히 대비하면 충분히 지나갈 수 있어요.',
+      '조금 흔들리는 시기가 올 수 있어도 괜찮아요. 비가 그치면 땅은 더 단단해지니까요.',
+    ],
+    good: [
+      '기대해도 좋아요. 지금처럼만 걸어가면 반가운 소식이 찾아올 거예요.',
+      '당신이 들인 마음이 예쁜 결실로 돌아올 거예요.',
+    ],
+    neutral: [
+      '정해진 미래는 없어요. 지금의 작은 선택들이 앞으로를 바꿔 갈 거예요.',
+      '어떤 모습이 되든, 당신은 그 안에서 자기만의 길을 찾아낼 사람이에요.',
+    ],
+  },
+};
+
+const POSITION_TIME: Record<string, 'past' | 'now' | 'future'> = {
+  '과거': 'past',
+  '현재': 'now',
+  '상황': 'now',
+  '핵심 메시지': 'now',
+  '조언': 'now',
+  '미래': 'future',
+  '결과': 'future',
+};
+
+const toneOf = (key: string): Tone => {
+  const t = TONE_SCORE[key] ?? 0;
+  return t > 0 ? 'good' : t < 0 ? 'hard' : 'neutral';
+};
+
+const empathyFor = (card: CardData, position: string, category: CategoryId) =>
+  pickBy(`${card.key}|${position}|${category}`, EMPATHY[POSITION_TIME[position] ?? 'now'][toneOf(card.key)]);
+
 /** 문서 해석을 바탕으로 한 카드의 기본 톤 (+1 긍정, -1 주의, 0 중립/변화) */
-const TONE: Record<string, number> = {
+const TONE_SCORE: Record<string, number> = {
   m1: 1, m3: 1, m5: 1, m6: 1, m8: 1, m10: 1, m17: 1, m19: 1, m20: 1, m21: 1,
   m12: -1, m15: -1, m16: -1, m18: -1,
   w1: 1, w4: 1, w6: 1, w8: 1, w3: -1, w5: -1, w7: -1, w9: -1, w10: -1,
@@ -59,25 +127,33 @@ function buildSection(
   const lead = POSITION_LEAD[position] ?? '';
   const title = `${card.nameKo} · ${card.name}`;
 
+  const empathy = empathyFor(card, position, category);
+  const intro = `${lead}${josa(card.nameKo, '이/가')} 나왔어요. `;
+
   const custom = ov?.byCategory?.[category];
   if (custom) {
-    return { position, cardKey: card.key, title, body: lead + custom, source: 'override' };
+    return {
+      position, cardKey: card.key, title,
+      body: `${intro}${softenTone(custom)} ${empathy}`,
+      source: 'override',
+    };
   }
 
-  const summary = ov?.summary ?? card.summary;
+  const summary = softenTone(ov?.summary ?? card.summary);
   const related = pickNotes(card, cat.terms, 2);
   let detail = '';
   if (related.length > 0) {
-    detail = ` ${cat.topic}에 비추어 보면 ‘${related.join('’, ‘')}’의 의미가 있습니다.`;
+    detail = ` ${cat.topic} 쪽으로 보면 ‘${related.join('’, ‘')}’ 같은 이야기도 담겨 있어요.`;
   } else if (category !== 'general') {
-    detail = ` 이 카드의 키워드(${card.keywords.slice(0, 3).join(' · ')})를 ${cat.topic}에 비추어 생각해 보세요.`;
+    const words = card.keywords.slice(0, 3).join(' · ');
+    detail = ` ${cat.topic}의 눈으로 보면 ‘${words}’, 이런 단어들이 떠올라요.`;
   }
 
   return {
     position,
     cardKey: card.key,
     title,
-    body: lead + summary + detail,
+    body: `${intro}${summary}${detail} ${empathy}`,
     source: ov?.summary ? 'override' : 'doc',
   };
 }
@@ -90,13 +166,13 @@ function analyzeOverall(cards: CardData[]): string {
   if (total === 1) {
     lines.push(
       cards[0].type === 'major'
-        ? '메이저 카드가 나왔습니다. 개인의 의지를 넘어서는 큰 흐름이 작용하고 있는 질문입니다.'
-        : '마이너 카드가 나왔습니다. 일상 속의 구체적인 사건과 선택으로 풀려 가는 문제입니다.'
+        ? '메이저 카드가 나왔어요. 내 힘만으로는 어쩔 수 없는 큰 흐름이 함께하고 있으니, 너무 혼자 다 짊어지려 하지 않아도 돼요.'
+        : '마이너 카드가 나왔어요. 하루하루의 작은 선택들로 충분히 풀어 갈 수 있는 이야기예요.'
     );
   } else if (majors >= 2) {
-    lines.push(`${total}장 중 메이저 카드가 ${majors}장입니다. 통제하기 어려운 큰 흐름(운명적인 힘)이 강하게 작용하고 있어요.`);
+    lines.push(`${total}장 중 메이저 카드가 ${majors}장이에요. 운명 같은 큰 흐름이 강하게 움직이고 있어서, 마음대로 안 되는 부분이 있더라도 당신 탓이 아니에요.`);
   } else if (majors === 0) {
-    lines.push('모두 마이너 카드입니다. 큰 운명보다는 일상적이고 구체적인 사건들로 풀려 가는 질문이에요.');
+    lines.push('모두 마이너 카드예요. 거창한 운명보다는 일상의 작은 일들로 풀려 가는 이야기라, 당신이 할 수 있는 게 많아요.');
   }
 
   // 4원소 분포
@@ -105,9 +181,9 @@ function analyzeOverall(cards: CardData[]): string {
   const sorted = Array.from(elementCount.entries()).sort((a, b) => b[1] - a[1]);
   if (sorted.length > 0 && sorted[0][1] >= 2) {
     const [el] = sorted[0];
-    lines.push(`${ELEMENTS[el].ko}의 기운이 두드러집니다 — ${ELEMENTS[el].temperament}이 이 질문의 분위기를 이끌고 있어요.`);
+    lines.push(`${ELEMENTS[el].ko}의 기운이 두드러져요. ${josa(ELEMENTS[el].temperament, '이/가')} 지금 이야기의 분위기를 이끌고 있어요.`);
   } else if (total >= 3 && sorted.length >= 3) {
-    lines.push('서로 다른 원소가 고르게 섞여 있어, 한쪽으로 치우치지 않은 균형 잡힌 흐름입니다.');
+    lines.push('여러 기운이 고르게 섞여 있어요. 한쪽으로 치우치지 않은, 균형 잡힌 흐름이에요.');
   }
 
   // 슈트 반복
@@ -115,8 +191,8 @@ function analyzeOverall(cards: CardData[]): string {
   cards.forEach((c) => c.suit && suitCount.set(c.suit, (suitCount.get(c.suit) ?? 0) + 1));
   suitCount.forEach((n, suit) => {
     if (n >= 2) {
-      const theme = SUITS[suit].theme.split(',').slice(0, 4).join(',').trim();
-      lines.push(`${SUITS[suit].ko} 카드가 ${n}장 — ${theme} 같은 주제가 반복됩니다.`);
+      const theme = SUITS[suit].theme.split(',').slice(0, 3).map((t) => t.trim()).join(', ');
+      lines.push(`${SUITS[suit].ko} 카드가 ${n}장이나 나왔어요. ‘${theme}’ 같은 주제가 요즘 당신 곁을 자주 맴돌고 있나 봐요.`);
     }
   });
 
@@ -124,23 +200,32 @@ function analyzeOverall(cards: CardData[]): string {
   const numberCount = new Map<number, number>();
   cards.forEach((c) => c.type === 'minor' && c.number <= 10 && numberCount.set(c.number, (numberCount.get(c.number) ?? 0) + 1));
   numberCount.forEach((n, num) => {
-    if (n >= 2) lines.push(`숫자 ${num}이(가) ${n}번 나왔습니다 — ${NUMBERS[num]}.`);
+    if (n >= 2) lines.push(`숫자 ${josa(String(num), '이/가')} ${n}번이나 보여요. ‘${NUMBERS[num]}’의 의미가 겹쳐 있어요.`);
   });
 
   // 인물 카드
   const courts = cards.filter((c) => c.type === 'minor' && c.number > 10);
   if (courts.length > 0) {
-    lines.push(`인물 카드(${courts.map((c) => c.nameKo).join(', ')})가 있어, 특정 사람의 성향이나 태도가 결과에 영향을 줍니다.`);
+    lines.push(`인물 카드(${courts.map((c) => c.nameKo).join(', ')})도 보여요. 누군가의 마음이나 태도가 이 이야기에 영향을 주고 있으니, 주변 사람을 한 번 떠올려 보세요.`);
   }
 
   // 전체 톤
-  const score = cards.reduce((sum, c) => sum + (TONE[c.key] ?? 0), 0);
-  if (score >= Math.max(1, Math.ceil(total / 2))) lines.push('전체적으로 긍정적인 기운이 우세한 흐름입니다.');
-  else if (score <= -Math.max(1, Math.ceil(total / 2))) lines.push('전체적으로 조심스럽게 다뤄야 할 흐름이지만, 카드가 알려준 지점을 알면 충분히 대비할 수 있어요.');
-  else if (total > 1) lines.push('좋은 기운과 주의할 점이 섞여 있어, 어떤 선택을 하느냐에 따라 결과가 달라질 수 있습니다.');
+  const score = cards.reduce((sum, c) => sum + (TONE_SCORE[c.key] ?? 0), 0);
+  if (score >= Math.max(1, Math.ceil(total / 2))) lines.push('전체적으로 따뜻하고 좋은 기운이 감싸고 있어요. 마음 놓고 한 걸음 내디뎌도 괜찮아요.');
+  else if (score <= -Math.max(1, Math.ceil(total / 2))) lines.push('지금은 조금 조심스럽게 걸어야 하는 흐름이에요. 그래도 카드가 미리 알려 줬으니, 우리는 충분히 준비할 수 있어요.');
+  else if (total > 1) lines.push('좋은 기운과 조심할 부분이 함께 있어요. 결국 어떤 쪽으로 갈지는 당신이 고를 수 있다는 뜻이에요.');
 
   return lines.join(' ');
 }
+
+/** 문서 메모 조각을 말로 건네기 좋게 다듬음 (괄호 설명 제거, '~해야함' → '~해야 해요') */
+const tidyNote = (line: string) =>
+  line
+    .replace(/\([^)]*\)/g, '')
+    .replace(/야\s?함$/, '야 해요')
+    .replace(/[.。]$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 
 function buildAdvice(cards: CardData[], spread: SpreadId): string {
   // 조언 자리 카드 → 마지막 카드 → 나머지 순으로 조언 문장을 찾음
@@ -161,8 +246,18 @@ function buildAdvice(cards: CardData[], spread: SpreadId): string {
   }
   const key = order[0];
   if (tips.length === 0) tips.push(key.notes[0]);
-  const base = `‘${key.keywords[0]}’을(를) 마음에 두세요.`;
-  return tips.length > 0 ? `${base} 카드가 전하는 말: ${tips.map((t) => `“${t}”`).join(' / ')}` : base;
+  const base = `오늘은 ‘${key.keywords[0]}’, 이 한마디를 가만히 마음에 품어 보세요.`;
+  const quoted = tips.map(tidyNote);
+  const whisper = quoted.length > 0
+    ? ` 카드가 살며시 이런 말을 건네요. ${quoted.map((t) => `“${t}”`).join(', ')}${hasBatchim(quoted[quoted.length - 1]) ? '이라고요' : '라고요'}.`
+    : '';
+  const closing = pickBy(key.key, [
+    '어떤 길을 고르든 당신의 마음이 가장 중요해요. 오늘도 정말 수고 많았어요.',
+    '너무 애쓰지 않아도 괜찮아요. 당신은 이미 충분히 잘하고 있어요.',
+    '혹시 결과가 마음 같지 않더라도, 당신의 가치는 조금도 줄어들지 않아요.',
+    '오늘 밤은 스스로에게 “고생했어”라고 한마디 해 주세요. 그럴 자격이 충분해요.',
+  ]);
+  return `${base}${whisper} ${closing}`;
 }
 
 /** 뽑힌 카드 중 두 장씩 짝지어 조합 규칙이 있는지 찾음 (뽑힌 순서대로) */
@@ -199,8 +294,8 @@ export function generateReading({ category, spread, cards, overrides, combos }: 
   const last = datas[datas.length - 1];
   const headline =
     SPREAD_BY_ID[spread].positions.length === 1
-      ? `${last.nameKo} — ‘${last.keywords[0]}’이(가) ${cat.topic}의 핵심입니다`
-      : `${cat.topic}의 흐름: ${datas.map((d) => d.keywords[0]).join(' → ')}`;
+      ? `${josa(last.nameKo, '이/가')} 전하는 말, ‘${last.keywords[0]}’`
+      : `카드가 들려주는 ${cat.topic} 이야기 · ${datas.map((d) => d.keywords[0]).join(' → ')}`;
 
   return {
     headline,

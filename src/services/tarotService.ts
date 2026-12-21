@@ -90,7 +90,12 @@ export const drawTodayTarot = async (
  * 사용자가 직접 고른 카드를 오늘의 타로로 저장 (로그인 사용자)
  * 화면 카드 id 는 프론트 덱 순서라 DB card_id 와 다르므로 key 로 DB 카드를 찾습니다.
  */
-export const saveTodayTarot = async (userId: string, card: TarotCard): Promise<TarotReading> => {
+export const saveTodayTarot = async (
+  userId: string,
+  card: TarotCard,
+  /** 화면에 보여 준 이 카드의 풀이 (없으면 카드 키워드) */
+  readingText?: string
+): Promise<TarotReading> => {
   const dbCard = (await getTarotCards()).find((c) => c.key === card.key);
   if (!dbCard) throw new Error(`DB 에서 카드를 찾지 못했습니다: ${card.key}`);
 
@@ -102,7 +107,7 @@ export const saveTodayTarot = async (userId: string, card: TarotCard): Promise<T
       card_id: dbCard.id,
       question_type: 'today',
       is_reversed: false,
-      reading_result: card.meaning,
+      reading_result: readingText || card.meaning,
     })
     .select()
     .single();

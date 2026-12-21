@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import './TodayFortune.css';
 import { TarotCard as TarotCardComponent } from '../TarotCard/TarotCard';
 import { LoginModal } from '../Auth/LoginModal';
@@ -11,6 +11,13 @@ import {
 } from '../../constants/tarotCards';
 import { calculateCirclePositions, SpiralPosition } from '../../utils/spiralLayout';
 import { saveTodayTarot } from '../../services/tarotService';
+import { ENGINE_VERSION, generateReading } from '../../services/readingEngine';
+import { combosStore, overridesStore, Reading } from '../../services/storage';
+import { resolveCombos } from '../../data/combinations';
+import { ReadingBody } from '../AskTarot/AskTarot';
+
+/** 오늘의 타로 3장의 자리 (질문 타로의 '과거 · 현재 · 미래' 스프레드와 같음) */
+const TODAY_POSITIONS = ['과거', '현재', '미래'];
 
 /**
  * 애니메이션 단계 타입
@@ -33,6 +40,30 @@ export const TodayFortune: React.FC = () => {
   const [cardPositions, setCardPositions] = useState<SpiralPosition[]>([]);
   const [selectedCards, setSelectedCards] = useState<TarotCardType[]>([]);
   const [flippedCardIds, setFlippedCardIds] = useState<number[]>([]);
+
+  // 3장을 고르면 질문 타로와 같은 엔진으로 '오늘의 흐름' 풀이를 만듦
+  const todayReading = useMemo<Reading | null>(() => {
+    if (phase !== 'result' || selectedCards.length !== SELECTED_CARDS_COUNT) return null;
+    const cards = selectedCards.map((c, i) => ({ key: c.key, position: TODAY_POSITIONS[i] }));
+    return {
+      id: 'today-preview',
+      createdAt: Date.now(),
+      question: '오늘의 타로',
+      category: 'general',
+      spread: 'time',
+      cards,
+      result: generateReading({
+        question: '오늘의 타로',
+        category: 'general',
+        spread: 'time',
+        cards,
+        overrides: overridesStore.get(),
+        combos: resolveCombos(combosStore.get()),
+      }),
+      engineVersion: ENGINE_VERSION,
+      review: { status: 'new' },
+    };
+  }, [phase, selectedCards]);
   
   // 초기 셔플 및 펼치기
   useEffect(() => {
@@ -123,7 +154,7 @@ export const TodayFortune: React.FC = () => {
     try {
       setIsSaving(true);
       // 사용자가 처음 고른 카드를 오늘의 타로로 저장
-      await saveTodayTarot(user.id, selectedCards[0]);
+      await saveTodayTarot(user.id, selectedCards[0], todayReading?.result.sections[0]?.body);
       setIsSaved(true);
       alert('타로 결과가 저장되었습니다!');
     } catch (error) {
@@ -135,7 +166,7 @@ export const TodayFortune: React.FC = () => {
   };
 
   return (
-    <section className="today-fortune">
+    <section className={`today-fortune ${phase === 'result' ? 'today-fortune--result' : ''}`}>
       <div className="today-fortune__header">
         <h2 className="today-fortune__title">
           <span className="today-fortune__title-ornament">✦</span>
@@ -168,7 +199,7 @@ export const TodayFortune: React.FC = () => {
                   disabled={true}
                 />
                 <div className="today-fortune__result-label">
-                  {index === 0 ? '과거' : index === 1 ? '현재' : '미래'}
+                  {TODAY_POSITIONS[index]}
                 </div>
                 <div className="today-fortune__result-meaning">
                   {card.meaning}
@@ -176,6 +207,11 @@ export const TodayFortune: React.FC = () => {
               </div>
             ))}
           </div>
+          {todayReading && (
+            <div className="ask-tarot__result today-fortune__reading">
+              <ReadingBody reading={todayReading} />
+            </div>
+          )}
           <div className="today-fortune__result-actions">
             <button 
               className="today-fortune__save-button"

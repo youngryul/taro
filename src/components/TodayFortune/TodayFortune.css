@@ -217,6 +217,8 @@
   width: 120px;
   height: 192px;
   cursor: default;
+  /* 결과 카드는 클릭만 막고(disabled) 흐리게 만들지 않음 */
+  opacity: 1 !important;
 }
 
 .today-fortune__result-label {
@@ -232,4 +234,20 @@
   text-align: center;
   max-width: 200px;
   line-height: 1.5;
+}
+
+/* 결과 화면: 풀이가 길어 스크롤 (앱 컨테이너는 overflow:hidden) */
+.today-fortune--result {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  justify-content: flex-start;
+  padding-bottom: 48px;
+}
+
+.today-fortune__reading {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto 8px;
+  color: #6b4a55;
 }
