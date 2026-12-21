@@ -3,7 +3,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { getTarotCards, getTarotHistory } from '../../services/tarotService';
 import { Database } from '../../lib/supabase';
 import { TarotCard } from '../../constants/tarotCards';
-import { TarotCard as TarotCardComponent } from '../TarotCard/TarotCard';
 import { QuestionHistory } from './QuestionHistory';
 import './TarotHistory.css';
 
@@ -125,13 +124,12 @@ const TodayHistory: React.FC = () => {
           return (
             <div key={reading.reading_id} className="tarot-history__item">
               <div className="tarot-history__card-wrapper">
-                <TarotCardComponent
-                  card={card}
-                  isFlipped={true}
-                  isSelected={false}
-                  position={{ x: 0, y: 0, angle: 0, scale: 1 }}
-                  onClick={() => {}}
-                  disabled={true}
+                {/* 원형 배치용 TarotCard 컴포넌트(absolute·흐림 처리)는 쓰지 않고 카드 이미지만 표시 */}
+                <img
+                  className={`tarot-history__card-image ${reading.is_reversed ? 'tarot-history__card-image--reversed' : ''}`}
+                  src={card.imageUrl}
+                  alt={`${card.nameKo} (${card.name})`}
+                  loading="lazy"
                 />
               </div>
               <div className="tarot-history__content">

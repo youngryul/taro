@@ -102,6 +102,19 @@
   margin-bottom: 16px;
 }
 
+.tarot-history__card-image {
+  width: 140px;
+  aspect-ratio: 5 / 7;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(160, 80, 110, 0.25);
+}
+
+.tarot-history__card-image--reversed {
+  transform: rotate(180deg);
+}
+
 .tarot-history__content {
   text-align: center;
 }
