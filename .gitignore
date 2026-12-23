@@ -28,3 +28,6 @@ yarn-error.log*
 *.swo
 *~
 
+
+# 웹 푸시 비밀 키 (scripts/setup-push.js)
+supabase/.env.push

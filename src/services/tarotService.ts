@@ -119,6 +119,19 @@ export const saveTodayTarot = async (
   return data;
 };
 
+/** 해당 날짜(한국 시간, YYYY-MM-DD)의 오늘의 타로를 이미 히스토리에 저장했는지 */
+export const hasSavedTodayTarot = async (userId: string, date: string): Promise<boolean> => {
+  const { data, error } = await supabase
+    .from('tarot_readings')
+    .select('reading_id')
+    .eq('user_id', userId)
+    .eq('question_type', 'today')
+    .gte('created_at', `${date}T00:00:00+09:00`)
+    .limit(1);
+  if (error) console.warn('오늘의 타로 저장 여부 확인 실패:', error.message);
+  return !!data?.length;
+};
+
 /**
  * 타로 결과 저장 (로그인 유도)
  */

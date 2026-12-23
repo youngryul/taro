@@ -16,6 +16,10 @@ Supabase Dashboard → SQL Editor 에서 아래 파일을 **번호 순서대로*
 | 1 | `migrations/000_tarot_base_schema.sql` | `tarot_cards`, `tarot_readings` 테이블 + RLS |
 | 2 | `migrations/001_insert_tarot_cards.sql` | 카드 78장 데이터 |
 | 3 | `migrations/002_tarot_question_readings.sql` | 질문 타로 / 관리자 / 카드 해석 보완 |
+| 4 | `migrations/003_tarot_card_combos.sql` | 카드 조합 규칙 |
+| 5 | `migrations/004_tarot_reading_outcome.sql` | 결과 피드백 |
+| 6 | `migrations/005_tarot_daily_limit_and_push.sql` | 오늘의 타로 하루 1회 제한, 알림 구독 |
+| 7 | `migrations/006_tarot_daily_push_cron.sql` | 매일 아침 알림 예약 (8절의 함수 배포 후) |
 
 > 001 은 INSERT 라서 두 번 실행하면 중복 키 오류가 납니다. 다시 넣으려면 파일 위쪽의 `DELETE` 주석을 풀고 실행하세요.
 
@@ -84,3 +88,31 @@ supabase functions deploy tarot-reading
 
 그다음 `.env` 에 `REACT_APP_ENABLE_AI_READING=true` 로 바꾸고 앱을 다시 시작합니다.
 AI 호출이 실패하면 규칙 엔진 답변이 그대로 보여지고, 성공하면 `tarot_question_readings.ai_result` 에 저장됩니다.
+
+## 8. 오늘의 타로 하루 1회 제한 + 매일 아침 알림
+
+### 하루 1회 제한
+
+SQL Editor 에서 `migrations/005_tarot_daily_limit_and_push.sql` 을 실행합니다 (002 실행 후).
+**앱을 배포하기 전에** 실행하세요. 실행 전에는 브라우저에만 기록되어 제한이 약하게 걸립니다.
+
+- 기준은 한국 시간 자정이고, `tarot_admins` 에 등록된 관리자는 제한이 없습니다.
+- 비로그인 사용자는 익명 계정 + 브라우저의 기기 ID 로 확인합니다.
+  시크릿 창이나 브라우저 데이터 삭제, 다른 기기까지는 막을 수 없습니다.
+
+### 매일 아침 8시 알림 (웹 푸시)
+
+```bash
+node scripts/setup-push.js                                  # 키 생성 (한 번만)
+supabase secrets set --env-file supabase/.env.push
+supabase functions deploy daily-tarot-push --no-verify-jwt
+```
+
+그다음 SQL Editor 에서 `migrations/006_tarot_daily_push_cron.sql` 을 실행하고, `.env` 의
+`REACT_APP_VAPID_PUBLIC_KEY` 가 포함되도록 앱을 다시 빌드·배포합니다.
+
+- 사용자가 오늘의 타로 결과 화면에서 알림을 켜야 받을 수 있습니다 (브라우저 정책상 자동으로 켤 수 없음).
+- 아이폰·아이패드는 iOS 16.4 이상에서 '홈 화면에 추가'한 앱으로 열어야 합니다.
+- 그날 이미 카드를 뽑은 사람에게는 보내지 않습니다.
+- 지금 바로 시험 발송 (SQL Editor): 006 파일의 `select net.http_post(...)` 부분만 실행하고,
+  `select status_code, content from net._http_response order by created desc limit 1;` 로 결과를 확인합니다.

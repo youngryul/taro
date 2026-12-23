@@ -172,6 +172,21 @@
   box-shadow: 0 4px 12px rgba(85, 137, 114, 0.2);
 }
 
+.today-fortune__limit-note {
+  margin: 0;
+  color: #6b4a55;
+  font-size: 14px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.today-fortune__alarm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
 .today-fortune__save-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
