@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import './AskTarot.css';
-import { TarotCard as TarotCardComponent } from '../TarotCard/TarotCard';
+import { CardFan } from '../CardFan/CardFan';
 import { ACTIVE_TAROT_CARDS, shuffleCards, TarotCard } from '../../constants/tarotCards';
-import { calculateCirclePositions, SpiralPosition } from '../../utils/spiralLayout';
 import { CATEGORIES, CATEGORY_BY_ID, CategoryId, SPREADS, SPREAD_BY_ID, SpreadId } from '../../data/knowledge';
 import { cardImageUrl } from '../../data/universalTarot';
 import { comboTitle, ENGINE_VERSION, generateReading } from '../../services/readingEngine';
@@ -15,9 +14,6 @@ import { generateAiReading, isAiReadingEnabled } from '../../services/aiReading'
 import { ShareCard } from '../ShareCard/ShareCard';
 
 type Step = 'question' | 'draw' | 'result';
-
-/** 펼칠 카드 수 (74장 중 랜덤) */
-const SPREAD_SIZE = 26;
 
 /**
  * 질문 타로: 카테고리·질문 입력 → 카드 직접 뽑기 → 문서 기반 답변
@@ -163,23 +159,8 @@ interface CardPickerProps {
 }
 
 const CardPicker: React.FC<CardPickerProps> = ({ count, labels, question, onBack, onComplete }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const deck = useMemo(() => shuffleCards(ACTIVE_TAROT_CARDS).slice(0, SPREAD_SIZE), []);
-  const [positions, setPositions] = useState<SpiralPosition[]>([]);
+  const deck = useMemo(() => shuffleCards(ACTIVE_TAROT_CARDS), []);
   const [picked, setPicked] = useState<TarotCard[]>([]);
-
-  useEffect(() => {
-    const layout = () => {
-      const el = containerRef.current;
-      if (el) setPositions(calculateCirclePositions(deck.length, el.clientWidth, el.clientHeight));
-    };
-    const t = window.setTimeout(layout, 300);
-    window.addEventListener('resize', layout);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener('resize', layout);
-    };
-  }, [deck.length]);
 
   useEffect(() => {
     if (picked.length === count) {
@@ -206,23 +187,7 @@ const CardPicker: React.FC<CardPickerProps> = ({ count, labels, question, onBack
             : '카드를 읽는 중...'}
         </p>
       </div>
-      <div ref={containerRef} className="ask-tarot__circle">
-        {deck.map((card, i) => {
-          const pos = positions[i] ?? { x: 0, y: 0, angle: 0, scale: 0.85, zIndex: 1 };
-          const order = picked.findIndex((c) => c.id === card.id);
-          return (
-            <TarotCardComponent
-              key={card.id}
-              card={card}
-              isFlipped={order >= 0}
-              isSelected={order >= 0}
-              position={pos}
-              onClick={() => toggle(card)}
-              disabled={positions.length === 0 || (picked.length === count && order < 0)}
-            />
-          );
-        })}
-      </div>
+      <CardFan cards={deck} picked={picked} labels={labels} onPick={toggle} />
     </div>
   );
 };

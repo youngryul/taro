@@ -1,0 +1,247 @@
+.card-fan {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* ───────── 고른 카드 자리 ───────── */
+
+.card-fan__slots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-fan__slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #6b4a55;
+  font-size: 12px;
+}
+
+.card-fan__slot div {
+  width: 45px;
+  height: 72px;
+  border: 1.5px dashed rgba(192, 77, 130, 0.45);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.card-fan__slot--filled div {
+  border: none;
+}
+
+.card-fan__slot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: cardFanSlot 0.4s ease-out 0.35s backwards;
+}
+
+@keyframes cardFanSlot {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* ───────── 부채 ───────── */
+
+.card-fan__view {
+  --fan-radius: 600px;
+  --card-w: 92px;
+  --card-h: 147px;
+  --fan-top: 48px; /* 고른 카드가 올라올 공간 */
+  position: relative;
+  width: 100%;
+  height: 400px;
+  overflow: hidden;
+  touch-action: pan-y; /* 세로 스크롤은 브라우저, 가로 끌기는 부채 */
+  user-select: none;
+  -webkit-user-select: none;
+  /* 양옆과 아래쪽 카드가 잘린 듯 보이지 않게 흐려짐 */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to top, transparent, #000 70px);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 7%, #000 93%, transparent), linear-gradient(to top, transparent, #000 70px);
+  mask-composite: intersect;
+}
+
+.card-fan__view--ready {
+  cursor: grab;
+}
+
+.card-fan__view--ready:active {
+  cursor: grabbing;
+}
+
+/* 크기 없는 점: 모든 카드가 이 점을 중심으로 놓이고, 돌릴 때 이 점만 회전 */
+.card-fan__wheel {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--fan-top) + var(--card-h) / 2 + var(--fan-radius));
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+.card-fan__card {
+  --turn: 0deg;
+  --shift: 0px;
+  --lift: var(--pile);
+  position: absolute;
+  left: calc(var(--card-w) / -2);
+  top: calc(var(--card-h) / -2);
+  width: var(--card-w);
+  height: var(--card-h);
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: none;
+  cursor: inherit;
+  -webkit-tap-highlight-color: transparent;
+  transform: rotate(var(--turn)) translate(var(--shift), calc(-1 * var(--fan-radius) - var(--lift)));
+  transition: transform 0.24s ease-in-out;
+}
+
+.card-fan__view--cut .card-fan__card {
+  --shift: calc(var(--cut) * var(--card-w) * 0.62);
+  --turn: calc(var(--cut) * 0.6deg);
+}
+
+.card-fan__view--spread .card-fan__card {
+  --turn: var(--angle);
+  --lift: 0px;
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) var(--delay);
+}
+
+.card-fan__view--ready .card-fan__card {
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s;
+}
+
+@media (hover: hover) {
+  .card-fan__view--ready:not(.card-fan__view--complete) .card-fan__card:hover {
+    --lift: 16px;
+  }
+}
+
+.card-fan__card:focus-visible {
+  --lift: 16px;
+  outline: 3px solid #c04d82;
+  outline-offset: 2px;
+}
+
+.card-fan__view--ready .card-fan__card.card-fan__card--picked,
+.card-fan__view--ready .card-fan__card.card-fan__card--picked:hover {
+  --lift: 34px;
+}
+
+.card-fan__view--complete .card-fan__card:not(.card-fan__card--picked) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 74장이 한꺼번에 움직이므로 계속 도는 장식과 겹겹의 그림자를 뺌 */
+.card-fan__card .tarot-card__back-symbol {
+  animation: none;
+  filter: none;
+}
+
+.card-fan__card .tarot-card__back-moon {
+  filter: none;
+}
+
+.card-fan__card .tarot-card__back,
+.card-fan__card .tarot-card__front {
+  box-shadow: 0 0 0 1px rgba(188, 143, 143, 0.35);
+}
+
+.card-fan__card .tarot-card__back-border,
+.card-fan__card .tarot-card__front-border {
+  box-shadow: none;
+}
+
+/* ───────── 돌리기 버튼 ───────── */
+
+.card-fan__controls {
+  position: relative;
+  margin-top: -110px; /* 부채 안쪽 빈 곳 */
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #6b4a55;
+  font-size: 13px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.card-fan__controls--ready {
+  opacity: 1;
+}
+
+.card-fan__controls button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid rgba(192, 77, 130, 0.35);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  color: #a03a68;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.card-fan__controls button:focus-visible {
+  outline: 3px solid #c04d82;
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  .card-fan__view {
+    --fan-radius: 460px;
+    --card-w: 74px;
+    --card-h: 118px;
+    --fan-top: 40px;
+    height: 220px;
+  }
+
+  .card-fan__controls {
+    margin-top: -8px;
+  }
+
+  .card-fan__slot div {
+    width: 40px;
+    height: 64px;
+  }
+}
+
+/* 세로가 짧은 화면 */
+@media (max-height: 760px) and (min-width: 769px) {
+  .card-fan__view {
+    height: 290px;
+  }
+
+  .card-fan__controls {
+    margin-top: -50px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-fan__view .card-fan__card,
+  .card-fan__card .tarot-card__inner {
+    transition: none;
+  }
+
+  .card-fan__slot img {
+    animation: none;
+  }
+}

@@ -190,12 +190,6 @@
   color: #d6568c;
 }
 
-.ask-tarot__circle {
-  position: relative;
-  flex: 1;
-  min-height: 420px;
-}
-
 /* ───── 결과 ───── */
 
 .ask-tarot__result-question {
@@ -349,10 +343,6 @@
 
   .reading-cards__item img {
     width: 96px;
-  }
-
-  .ask-tarot__circle {
-    min-height: 360px;
   }
 }
 

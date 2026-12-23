@@ -81,7 +81,7 @@ src/
 - 카드 컴포넌트: `src/components/TarotCard/TarotCard.tsx`
 - 카드 스타일: `src/components/TarotCard/TarotCard.css`
 - 타로카드 데이터: `src/constants/tarotCards.ts` (74장)
-- 나선형 레이아웃: `src/utils/spiralLayout.ts`
+- 카드 펼치기: `src/components/CardFan/CardFan.tsx` (질문 타로와 공용)
 
 **주요 기능:**
 
@@ -97,31 +97,28 @@ src/
 - **동적 카드 관리**: `tarotCards.ts`에서 카드 정보 중앙 관리
 - **확장 가능한 구조**: 카드 추가/변경 용이
 
-#### 나선형 레이아웃
-- **아르키메데스 나선**: 카드가 중심에서 바깥으로 나선형 배치
-- **부드러운 애니메이션**: 카드가 순차적으로 펼쳐짐
-- **동적 위치 계산**: 컨테이너 크기에 따라 자동 조정
-- **3가지 레이아웃 옵션**: 나선형, 부채꼴, 원형 (spiralLayout.ts)
+#### 돌리는 부채
+- **74장 전체**: 큰 바퀴에 카드를 둘러 놓고 위쪽만 부채처럼 보여 줌 (끝없이 돌아감)
+- **돌리기**: 좌우로 끌기, 화살표 버튼, 방향키
+- **섞기 → 펼치기**: 한 더미를 두 번 섞은 뒤 가운데부터 펼침 (약 2.3초, 동작 줄이기 설정이면 생략)
+- **크기 조정**: `CardFan.css` 의 `--fan-radius`, `--card-w`, `--card-h`
 
 #### 사용자 인터랙션
 - **클릭하여 선택**: 사용자가 직접 3장의 카드 선택
-- **선택 표시**: 선택된 카드에 금색 체크 표시
+- **선택 표시**: 고른 카드가 위로 올라와 뒤집히고 과거/현재/미래 칸에도 표시
 - **카드 뒤집기**: 선택 시 앞면으로 부드럽게 회전
 - **호버 효과**: 마우스 오버 시 카드 확대 및 금색 글로우
 - **선택 제한**: 최대 3장까지만 선택 가능
-- **선택 취소**: 선택된 카드 재클릭 시 해제
+- **선택 취소**: 관리자만 가능 (하루 1회 제한)
 
 #### 애니메이션 단계
-1. **초기화** (`initial`): 카드 셔플
-2. **펼치기** (`spreading`): 74장이 나선형으로 펼쳐짐
-3. **준비** (`ready`): 사용자 선택 대기
-4. **선택 중** (`selecting`): 카드 선택 진행
-5. **결과** (`result`): 선택된 3장 표시 (과거/현재/미래)
+1. **확인** (`checking`): 오늘 이미 뽑았는지 확인
+2. **고르기** (`picking`): 섞고 펼친 뒤 카드 선택
+3. **결과** (`result`): 선택된 3장 표시 (과거/현재/미래)
 
 **구현 세부사항:**
 - `useState`로 선택 상태 관리
-- `useRef`로 컨테이너 크기 측정
-- CSS `transform`과 `position: absolute`로 나선 배치
+- 돌릴 때는 바퀴 요소 하나의 `transform` 만 바꿈
 - 카드 앞/뒷면은 `transform: rotateY(180deg)`로 회전
 
 ---
@@ -318,18 +315,6 @@ export const TAROT_CARDS: TarotCard[] = [
     meaning: '특별한 의미'
   }
 ];
-```
-
-### 레이아웃 변경
-나선형 → 부채꼴 또는 원형으로 변경:
-```typescript
-// src/components/TodayFortune/TodayFortune.tsx
-import { calculateFanPositions, calculateCirclePositions } from '../../utils/spiralLayout';
-
-// calculateSpiralPositions 대신 사용:
-const positions = calculateFanPositions(shuffledCards.length, width, height);
-// 또는
-const positions = calculateCirclePositions(shuffledCards.length, width, height);
 ```
 
 ### 색상 변경

@@ -9,7 +9,7 @@ import {
   shuffleCards,
   TarotCard as TarotCardType 
 } from '../../constants/tarotCards';
-import { calculateCirclePositions, SpiralPosition } from '../../utils/spiralLayout';
+import { CardFan } from '../CardFan/CardFan';
 import { hasSavedTodayTarot, saveTodayTarot } from '../../services/tarotService';
 import { drawToday, kstToday, loadTodayDraw } from '../../services/dailyDraw';
 import { ENGINE_VERSION, generateReading } from '../../services/readingEngine';
@@ -21,18 +21,15 @@ import { MorningAlarm } from './MorningAlarm';
 /** 오늘의 타로 3장의 자리 (질문 타로의 '과거 · 현재 · 미래' 스프레드와 같음) */
 const TODAY_POSITIONS = ['과거', '현재', '미래'];
 
-/**
- * 애니메이션 단계 타입
- */
-type Phase = 'checking' | 'initial' | 'spreading' | 'ready' | 'selecting' | 'result';
+/** checking: 오늘 이미 뽑았는지 확인 중 · picking: 카드 고르는 중 · result: 풀이 */
+type Phase = 'checking' | 'picking' | 'result';
 
 /**
  * 오늘의 운세 화면 컴포넌트
- * 74장의 타로카드를 나선형으로 펼치고 사용자가 직접 3장을 선택합니다.
+ * 74장의 타로카드를 돌리는 부채로 펼치고 사용자가 직접 3장을 선택합니다.
  * 관리자를 제외하고 하루(한국 시간)에 한 번만 뽑을 수 있고, 다시 들어오면 오늘 뽑은 카드를 보여 줍니다.
  */
 export const TodayFortune: React.FC = () => {
-  const containerRef = useRef<HTMLDivElement>(null);
   const { user, uid, isAuthenticated, loading: authLoading } = useAuth();
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -47,10 +44,9 @@ export const TodayFortune: React.FC = () => {
   const drawDate = useRef(kstToday());
   /** 계정·날짜가 바뀌면 증가 → 그 전에 보낸 요청의 응답은 버림 */
   const requestId = useRef(0);
-  const [shuffledCards, setShuffledCards] = useState<TarotCardType[]>([]);
-  const [cardPositions, setCardPositions] = useState<SpiralPosition[]>([]);
+  /** 섞인 덱. round 가 바뀌면 부채를 새로 섞어 펼침 */
+  const [deck, setDeck] = useState(() => ({ round: 0, cards: shuffleCards(ACTIVE_TAROT_CARDS) }));
   const [selectedCards, setSelectedCards] = useState<TarotCardType[]>([]);
-  const [flippedCardIds, setFlippedCardIds] = useState<number[]>([]);
 
   // 3장을 고르면 질문 타로와 같은 엔진으로 '오늘의 흐름' 풀이를 만듦
   const todayReading = useMemo<Reading | null>(() => {
@@ -77,10 +73,9 @@ export const TodayFortune: React.FC = () => {
   }, [phase, selectedCards, overrides, combos]);
 
   const resetDeck = useCallback(() => {
-    setPhase('initial');
+    setPhase('picking');
     setSelectedCards([]);
-    setFlippedCardIds([]);
-    setCardPositions([]);
+    setDeck((prev) => ({ round: prev.round + 1, cards: shuffleCards(ACTIVE_TAROT_CARDS) }));
     setIsSaved(false);
   }, []);
 
@@ -126,45 +121,6 @@ export const TodayFortune: React.FC = () => {
     };
   }, [authLoading, checkToday]);
 
-  // 초기 셔플 및 펼치기
-  useEffect(() => {
-    if (phase === 'initial') {
-      // 74장 중 랜덤으로 30장 선택 (모든 카드가 보이도록)
-      const shuffled = shuffleCards(ACTIVE_TAROT_CARDS);
-      const selectedDeck = shuffled.slice(0, 30);
-      setShuffledCards(selectedDeck);
-      
-      // 약간의 지연 후 펼치기 시작
-      const timer = setTimeout(() => {
-        setPhase('spreading');
-      }, 500);
-      return () => clearTimeout(timer);
-    }
-  }, [phase]);
-
-  // 카드 펼치기 애니메이션
-  useEffect(() => {
-    if (phase === 'spreading' && containerRef.current) {
-      const container = containerRef.current;
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      
-      // 원형 위치 계산
-      const positions = calculateCirclePositions(
-        shuffledCards.length, 
-        width, 
-        height
-      );
-      setCardPositions(positions);
-      
-      // 펼치기 애니메이션 완료 후 선택 가능 상태로
-      const timer = setTimeout(() => {
-        setPhase('ready');
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [phase, shuffledCards.length]);
-
   // 3장이 모이면 오늘의 카드로 확정. 다른 탭·기기에서 먼저 뽑았다면 그 카드가 돌아옴
   const confirmDraw = async (cards: TarotCardType[]) => {
     const request = requestId.current;
@@ -184,25 +140,19 @@ export const TodayFortune: React.FC = () => {
 
   // 카드 선택 핸들러
   const handleCardClick = (card: TarotCardType) => {
-    if (phase !== 'ready' && phase !== 'selecting') return;
+    if (phase !== 'picking') return;
     
     // 이미 선택된 카드인 경우 선택 해제 (관리자만: 앞면을 보고 되돌릴 수 있으면 하루 1회 제한이 의미 없음)
     if (selectedCards.find(c => c.id === card.id)) {
       if (!isAdmin || selectedCards.length >= SELECTED_CARDS_COUNT) return;
       setSelectedCards(selectedCards.filter(c => c.id !== card.id));
-      setFlippedCardIds(flippedCardIds.filter(id => id !== card.id));
-      if (phase === 'selecting' && selectedCards.length === 1) {
-        setPhase('ready');
-      }
       return;
     }
     
     // 최대 선택 개수 체크
     if (selectedCards.length >= SELECTED_CARDS_COUNT) return;
     
-    setPhase('selecting');
     setSelectedCards([...selectedCards, card]);
-    setFlippedCardIds([...flippedCardIds, card.id]);
     
     // 3장 선택 완료 시
     if (selectedCards.length + 1 === SELECTED_CARDS_COUNT) {
@@ -243,15 +193,13 @@ export const TodayFortune: React.FC = () => {
           오늘의 타로
           <span className="today-fortune__title-ornament">✦</span>
         </h2>
-        {phase === 'ready' || phase === 'selecting' ? (
+        {phase === 'picking' ? (
           <p className="today-fortune__instruction">
             3장의 카드를 선택하세요 ({selectedCards.length} / {SELECTED_CARDS_COUNT})
             {!isAdmin && <><br />하루에 한 번만 뽑을 수 있고, 뒤집은 카드는 되돌릴 수 없어요</>}
           </p>
         ) : phase === 'checking' ? (
           <p className="today-fortune__instruction">오늘의 카드를 확인하는 중...</p>
-        ) : phase === 'spreading' ? (
-          <p className="today-fortune__instruction">카드를 펼치는 중...</p>
         ) : phase === 'result' ? (
           <p className="today-fortune__instruction">오늘 당신에게 온 카드예요</p>
         ) : null}
@@ -317,35 +265,14 @@ export const TodayFortune: React.FC = () => {
           </div>
         </div>
       ) : (
-        // 카드 덱 표시
-        <div 
-          ref={containerRef}
-          className={`today-fortune__spread ${
-            phase === 'spreading' ? 'today-fortune__spread--spreading' : ''
-          } ${phase === 'ready' || phase === 'selecting' ? 'today-fortune__spread--ready' : ''}`}
-        >
-          {shuffledCards.map((card, index) => {
-            const position = cardPositions[index] || { x: 400, y: 300, angle: 0, scale: 0.85, zIndex: 1 };
-            const isSelected = selectedCards.find(c => c.id === card.id) !== undefined;
-            const isFlipped = flippedCardIds.includes(card.id);
-            const isDisabled = 
-              phase === 'selecting' && 
-              !isSelected && 
-              selectedCards.length >= SELECTED_CARDS_COUNT;
-
-            return (
-              <TarotCardComponent
-                key={card.id}
-                card={card}
-                isFlipped={isFlipped}
-                isSelected={isSelected}
-                position={position}
-                onClick={() => handleCardClick(card)}
-                disabled={isDisabled || phase === 'checking' || phase === 'spreading' || phase === 'initial'}
-              />
-            );
-          })}
-        </div>
+        <CardFan
+          key={deck.round}
+          cards={deck.cards}
+          picked={selectedCards}
+          labels={TODAY_POSITIONS}
+          onPick={handleCardClick}
+          started={phase === 'picking'}
+        />
       )}
       
       <LoginModal
