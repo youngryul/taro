@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import './DevMode.css';
+import { UsageStats } from './UsageStats';
 import { ReadingCards } from '../AskTarot/AskTarot';
 import { ALL_CARDS, CARD_BY_KEY, cardImageUrl } from '../../data/universalTarot';
 import { CATEGORIES, CATEGORY_BY_ID, CategoryId, SPREAD_BY_ID } from '../../data/knowledge';
@@ -8,7 +9,7 @@ import {
   CardCombo, comboKey, docCombo, DOC_COMBOS, REDUCTION_SUGGESTIONS, resolveCombos, sortPair,
 } from '../../data/combinations';
 import {
-  combosStore, deleteReading, devModeStore, exportAll, importAll, isAdminStore, loadReadings, overridesStore,
+  combosStore, deleteReading, exportAll, importAll, loadReadings, overridesStore,
   Reading, readingsStore, removeCombo, replaceReadingResult, resetCombo, ReviewStatus, saveCardOverride,
   saveCombo, updateReview, useStore,
 } from '../../services/storage';
@@ -41,15 +42,13 @@ export const DevMode: React.FC = () => {
   const [focusCard, setFocusCard] = useState<string>('m0');
   const [focusCombo, setFocusCombo] = useState<Pair>(DOC_COMBOS[0].cards);
   const [loading, setLoading] = useState(true);
-  const isAdmin = useStore(isAdminStore);
   const { uid } = useAuth();
 
-  // 관리자면 전체 답변, 아니면 내 답변만 (RLS 가 결정)
   useEffect(() => {
     if (!uid) return;
     setLoading(true);
     loadReadings().finally(() => setLoading(false));
-  }, [uid, isAdmin]);
+  }, [uid]);
 
   const openCard = (key: string) => {
     setFocusCard(key);
@@ -83,18 +82,8 @@ export const DevMode: React.FC = () => {
             </button>
           ))}
         </nav>
-        <button type="button" className="dev__ghost" onClick={() => devModeStore.set(false)}>
-          개발자 모드 끄기
-        </button>
       </header>
 
-      {!isAdmin && (
-        <div className="dev__review dev__notice">
-          <h4>관리자 권한이 없습니다 — 지금은 내 답변만 보이고, 검토·카드 해석 저장은 서버에서 거부됩니다.</h4>
-          <p className="dev__muted">Supabase SQL Editor 에서 아래를 실행한 뒤 새로고침하세요.</p>
-          <pre className="dev__pre">{`insert into public.tarot_admins (user_id) values ('${uid ?? '로그인 세션 없음 — Anonymous sign-ins 를 켜 주세요'}');`}</pre>
-        </div>
-      )}
       {loading && <p className="dev__muted">서버에서 불러오는 중...</p>}
 
       <div className="dev__body">
@@ -700,12 +689,32 @@ const SummaryEditor: React.FC<{ cardKey: string }> = ({ cardKey }) => {
 /* ───────────────────────── 통계 ───────────────────────── */
 
 const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard }) => {
+  const [view, setView] = useState<'usage' | 'quality'>('usage');
+  return (
+    <div className="dev__stats">
+      <nav className="dev__tabs">
+        {([['usage', '이용 통계'], ['quality', '풀이 품질']] as const).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            className={`dev__tab ${view === id ? 'dev__tab--active' : ''}`}
+            onClick={() => setView(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {view === 'usage' ? <UsageStats /> : <QualityStats onOpenCard={onOpenCard} />}
+    </div>
+  );
+};
+
+/** 풀이 품질: 불러온 답변(최근 500건)으로 계산 */
+const QualityStats: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard }) => {
   const readings = useStore(readingsStore);
   const overrides = useStore(overridesStore);
   const comboCount = resolveCombos(useStore(combosStore)).length;
 
-  const byCategory =CATEGORIES.map((c) => ({ c, n: readings.filter((r) => r.category === c.id).length }));
-  const maxCat = Math.max(1, ...byCategory.map((x) => x.n));
   const up = readings.filter((r) => r.userFeedback === 'up').length;
   const down = readings.filter((r) => r.userFeedback === 'down').length;
   const outcomeCount = (v: string) => readings.filter((r) => r.outcome?.value === v).length;
@@ -727,9 +736,10 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
   const top = Array.from(cardCount.entries()).sort((a, b) => b[1] - a[1]).slice(0, 10);
 
   return (
-    <div className="dev__stats">
+    <>
+      <p className="dev__muted">최근 답변 500건까지의 기준입니다.</p>
       <div className="dev__tiles">
-        <Tile label="전체 답변" value={readings.length} />
+        <Tile label="답변" value={readings.length} />
         <Tile label="검토 완료" value={`${reviewed}`} sub={readings.length ? `${Math.round((reviewed / readings.length) * 100)}%` : ''} />
         <Tile label="보완 필요" value={needs} />
         <Tile label="사용자 반응" value={`👍 ${up} · 👎 ${down}`} />
@@ -746,17 +756,6 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
       <VersionCompare readings={readings} />
 
       <div className="dev__review">
-        <h4>카테고리별 질문 수</h4>
-        {byCategory.map(({ c, n }) => (
-          <div key={c.id} className="dev__bar">
-            <span>{c.icon} {c.name}</span>
-            <div><i style={{ width: `${(n / maxCat) * 100}%` }} /></div>
-            <b>{n}</b>
-          </div>
-        ))}
-      </div>
-
-      <div className="dev__review">
         <h4>가장 많이 나온 카드</h4>
         {top.length === 0 && <p className="dev__empty">데이터가 없습니다.</p>}
         <div className="dev__top-cards">
@@ -769,7 +768,7 @@ const StatsTab: React.FC<{ onOpenCard: (key: string) => void }> = ({ onOpenCard 
           ))}
         </div>
       </div>
-    </div>
+    </>
   );
 };
 

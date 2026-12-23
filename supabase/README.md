@@ -20,6 +20,7 @@ Supabase Dashboard → SQL Editor 에서 아래 파일을 **번호 순서대로*
 | 5 | `migrations/004_tarot_reading_outcome.sql` | 결과 피드백 |
 | 6 | `migrations/005_tarot_daily_limit_and_push.sql` | 오늘의 타로 하루 1회 제한, 알림 구독 |
 | 7 | `migrations/006_tarot_daily_push_cron.sql` | 매일 아침 알림 예약 (8절의 함수 배포 후) |
+| 8 | `migrations/007_tarot_usage_stats.sql` | 관리자 화면의 이용 통계 집계 (005 실행 후) |
 
 > 001 은 INSERT 라서 두 번 실행하면 중복 키 오류가 납니다. 다시 넣으려면 파일 위쪽의 `DELETE` 주석을 풀고 실행하세요.
 
@@ -65,7 +66,7 @@ REACT_APP_SUPABASE_ANON_KEY=[YOUR_ANON_KEY]
    - 비로그인 방문자도 익명 계정(`auth.uid()`)을 받아 자기 답변을 저장합니다.
    - 소셜 로그인하면 익명 계정의 기록이 로그인 계정으로 옮겨집니다 (`tarot_claim_guest_readings`).
 2. **마이그레이션 실행**: 위 2절의 000 → 001 → 002 순서대로 실행
-3. **관리자 등록**: 앱 주소 뒤에 `?dev` 를 붙여 개발자 모드를 열면 내 계정 ID 와 SQL 이 표시됩니다.
+3. **관리자 등록**: 앱에 로그인한 뒤 Dashboard → Authentication → Users 에서 내 계정의 UID 를 복사해 실행합니다.
    ```sql
    insert into public.tarot_admins (user_id) values ('<내 계정 ID>');
    ```

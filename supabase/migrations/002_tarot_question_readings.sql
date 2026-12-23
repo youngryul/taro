@@ -35,7 +35,7 @@ $$;
 
 grant execute on function public.tarot_is_admin() to anon, authenticated;
 
--- 관리자 등록 예시 (개발자 모드 화면에 표시되는 내 계정 ID 로 실행):
+-- 관리자 등록 예시 (Authentication → Users 의 내 계정 UID 로 실행):
 -- insert into public.tarot_admins (user_id) values ('00000000-0000-0000-0000-000000000000');
 
 /* ───────── 질문 타로 답변 ───────── */

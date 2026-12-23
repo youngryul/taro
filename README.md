@@ -15,7 +15,7 @@
 2. **질문 카테고리 UI**: 연애, 속마음, 재회, 금전, 이직, 합격 카드형 버튼
 3. **힐링 메시지 영역**: 따뜻한 그라데이션 배경과 손글씨 느낌의 문구
 4. **타로 조언 + To-Do 리스트**: 카드 해석과 미니 체크리스트
-5. **지난 30일 통계 UI**: 부드러운 곡선 그래프
+5. **관리자 이용 통계**: 이용자, 재방문, 주제, 만족도, 시간대 (관리자만)
 
 ## 시작하기
 
@@ -48,7 +48,7 @@ src/
 │   ├── QuestionCategories/ # 질문 카테고리
 │   ├── HealingMessage/  # 힐링 메시지
 │   ├── TarotAdvice/     # 타로 조언 + To-Do
-│   └── Statistics/      # 통계 그래프
+│   └── DevMode/         # 관리자 화면 (답변 검토, 카드 해석, 통계)
 ├── constants/           # 상수 정의
 │   ├── colors.ts        # 색상 상수
 │   ├── spacing.ts       # 간격 상수
@@ -206,30 +206,11 @@ src/
 
 ---
 
-### 5. 지난 30일 통계 UI (Statistics)
+### 5. 관리자 이용 통계 (DevMode > 통계)
 
-**코드 위치:**
-- 컴포넌트: `src/components/Statistics/Statistics.tsx`
-- 스타일: `src/components/Statistics/Statistics.css`
-
-**주요 기능:**
-- **부드러운 곡선 그래프**: Catmull-Rom 스플라인 근사 알고리즘 사용
-- **이중 데이터 시각화**: 
-  - 좋은 흐름 (상승 추세, 따뜻한 그린 #558972)
-  - 나쁜 흐름 (하락 추세, 로즈 베이지 #E8D5C4)
-- **그라데이션 영역 채우기**: 
-  - 각 곡선 아래 영역을 그라데이션으로 채움
-  - `linearGradient` SVG 요소 사용
-- **범례(Legend)**: 좋은 흐름/나쁜 흐름 구분 표시
-- **30일 데이터**: 샘플 데이터로 30일치 통계 표시
-
-**구현 세부사항:**
-- `generateSmoothPath` 함수로 부드러운 베지어 곡선 생성
-  - 각 점의 이전/다음 점을 고려하여 제어점 계산
-  - `C` (Cubic Bezier) 명령어 사용
-- SVG `viewBox="0 0 100 100"`로 반응형 그래프 구현
-- `preserveAspectRatio="none"`으로 컨테이너에 맞춤
-- 곡선에 `filter: blur(0.5px)` 적용하여 더 부드러운 느낌
+- 화면: `src/components/DevMode/UsageStats.tsx`
+- 집계: `supabase/migrations/007_tarot_usage_stats.sql` 의 `tarot_usage_stats` 함수 (관리자만 호출 가능)
+- 개발자 메뉴는 `tarot_admins` 에 등록된 계정으로 로그인했을 때만 보입니다.
 
 ---
 
@@ -297,7 +278,6 @@ src/
   <QuestionCategories />
   <HealingMessage />
   <TarotAdvice />
-  <Statistics />
 </App>
 ```
 
@@ -363,7 +343,4 @@ const positions = calculateCirclePositions(shuffledCards.length, width, height);
 
 ### 힐링 메시지 변경
 `src/components/HealingMessage/HealingMessage.tsx`의 `messages` 배열에 새로운 메시지를 추가할 수 있습니다.
-
-### 통계 데이터 연결
-`src/components/Statistics/Statistics.tsx`의 `goodFlowData`와 `badFlowData`를 실제 API 데이터나 props로 교체할 수 있습니다.
 

@@ -3,12 +3,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import { LoginModal } from '../Auth/LoginModal';
 import './Navigation.css';
 
-export type Section = 'fortune' | 'ask' | 'healing' | 'advice' | 'statistics' | 'history' | 'dev';
+export type Section = 'fortune' | 'ask' | 'healing' | 'advice' | 'history' | 'dev';
 
 interface NavigationProps {
   currentSection: Section;
   onSectionChange: (section: Section) => void;
-  /** 개발자 모드 메뉴 노출 여부 */
+  /** 개발자 메뉴 노출 여부 (관리자만) */
   showDev?: boolean;
 }
 
@@ -29,7 +29,6 @@ export const Navigation: React.FC<NavigationProps> = ({
     { id: 'ask', label: '질문 타로', icon: '💭' },
     { id: 'healing', label: '힐링 메시지', icon: '✨' },
     { id: 'advice', label: '타로 조언', icon: '🔮' },
-    { id: 'statistics', label: '통계', icon: '📊' },
     { id: 'history', label: '히스토리', icon: '📜' },
     ...(showDev ? [{ id: 'dev' as Section, label: '개발자', icon: '🛠' }] : []),
   ];

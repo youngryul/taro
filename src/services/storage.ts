@@ -4,7 +4,6 @@
  * - overrides : tarot_card_overrides 테이블 — 개발자가 보완한 카드 해석 (다음 답변 생성부터 반영)
  * - combos    : tarot_card_combos 테이블 — 개발자가 추가/수정한 카드 조합 규칙 (003 마이그레이션)
  * - isAdmin   : tarot_admins 테이블 — 개발자 모드 권한
- * - devMode   : 개발자 모드 메뉴 노출 여부 (메모리, 새로고침하면 초기화)
  *
  * 화면은 메모리 스토어를 구독하고, 쓰기는 메모리를 먼저 바꾼 뒤(낙관적 업데이트) 서버에 반영합니다.
  * 테이블 정의: supabase/migrations/002_tarot_question_readings.sql
@@ -127,7 +126,6 @@ function createStore<T>(initial: T): Store<T> {
 export const readingsStore = createStore<Reading[]>([]);
 export const overridesStore = createStore<Overrides>({});
 export const combosStore = createStore<ComboOverrides>({});
-export const devModeStore = createStore<boolean>(false);
 export const isAdminStore = createStore<boolean>(false);
 
 export function useStore<T>(store: Store<T>): T {
